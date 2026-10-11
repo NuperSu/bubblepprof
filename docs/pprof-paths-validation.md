@@ -72,8 +72,13 @@ These are observations for this capture, not fixed test thresholds.
 
 ## GoLand import checklist
 
-GoLand UI validation is pending the user's import of
-`dist/goland/heap-scan-paths.pb.gz`:
+The user's GoLand screenshots confirm that
+`dist/goland/heap-scan-paths.pb.gz` imports and displays synthetic paths in the
+flame graph, graph, and tree views. The tree shows shallow object sizes and
+cumulative reachability under the representative goroutine. The heap-scanning
+workload is dominated by one shared branch, so it is a poor tenant-diagnosis
+example. The screenshots do not establish every metric or omission-marker
+check below:
 
 1. Open the file as a profiler snapshot and select `reachable_space`.
 2. Expand the tree/flame graph through the selected labels, shared/exclusive
@@ -97,3 +102,11 @@ If the IDE hides the marker or renders these synthetic paths poorly, record
 that behavior before changing the profile representation. Automated pprof
 compatibility does not establish GoLand UI usability. See
 [export semantics and limits](pprof-interop.md#export-reference-paths-for-goland).
+
+For the subsequent group-comparison workflow, use the
+[webhook retry example](../examples/webhook_retries/README.md). Its capture script
+generates tenant and stage overview profiles plus focused retry profiles for
+broken and fixed versions. These profiles await manual GoLand import; native
+analysis identifies the 64 one-MiB arrays and verifies their replacement with
+32-byte envelopes. The added `--by` exporter groups exact object memberships,
+with inter-group shared objects counted once in a separate branch.

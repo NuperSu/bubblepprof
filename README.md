@@ -240,6 +240,34 @@ curl http://127.0.0.1:6060/stats
 go tool pprof http://127.0.0.1:6060/debug/pprof/heap
 ```
 
+## Diagnose a retry backlog in GoLand (`webhook_retries`)
+
+This example simulates a tenant outage: retry workers store 32-byte slices that
+keep entire 1 MiB request bodies reachable. Generate before/after captures and
+importable profiles with:
+
+```sh
+bash examples/webhook_retries/capture.sh
+```
+
+Open `dist/webhook-retries/broken-by-tenant.pb.gz` in GoLand and select
+`reachable_space`: Acme's branch dominates. Then inspect
+`broken-acme-retry.pb.gz` with `exclusive_space` to find the retry workers and
+their large backing arrays. Compare `fixed-by-tenant.pb.gz` after copying the
+small envelopes. Objects reached by multiple tenants appear once in a separate
+shared branch.
+
+The freshly built CLI can group any paths export by an existing label:
+
+```sh
+dist/webhook-retries/bubblepprof export dist/webhook-retries/broken.tar \
+  --labels service=webhooks --pprof-mode paths --by tenant -o by-tenant.pb.gz
+```
+
+See the [incident walkthrough](examples/webhook_retries/README.md) for the
+diagnosis, grouping semantics, source fix, native rankings, and expected results.
+This requires the updated checkout; published v0.3.0 has summary export only.
+
 ## Load-test example (`profiler_load`)
 
 `profiler_load` is a stress test that sustains a large number of labeled goroutines
