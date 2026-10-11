@@ -23,6 +23,9 @@ func TestExportPprofOptions(t *testing.T) {
 		want  string
 	}{
 		{[]string{"--pprof-mode", "bad"}, "pprof mode must"},
+		{[]string{"--by", "tenant"}, "by requires"},
+		{[]string{"--format", "json", "--by", "tenant"}, "by requires"},
+		{[]string{"--pprof-mode", "paths", "--by", ""}, "by requires"},
 		{[]string{"--pprof-mode", "paths", "--max-path-depth", "-1"}, "max path depth must"},
 		{[]string{"--pprof-mode", "paths", "--max-path-depth", "1"}, "max path depth must"},
 		{[]string{"--max-path-depth", "2"}, "requires pprof paths"},

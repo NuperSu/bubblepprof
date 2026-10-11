@@ -81,6 +81,43 @@ the dump capture start when available, otherwise the bundle creation timestamp.
 Byte totals beyond signed int64 are rejected explicitly because pprof uses
 signed sample values; native JSON supports uint64 bytes.
 
+## Compare label groups in GoLand
+
+To compare tenants in one imported profile, export a broader selector and group
+its reference paths by a label key:
+
+```sh
+bubblepprof export capture.tar --labels service=webhooks \
+  --pprof-mode paths --by tenant -o by-tenant.pb.gz
+```
+
+Below the selection frame, this adds sibling `group "tenant"="acme" only`,
+`group "tenant"="globex" only`, and `shared across "tenant" groups` branches.
+Membership is computed from each selected group's reachable set, independently
+of the representative goroutine. An object reached by exactly one selected
+group goes under that group; an object reached by multiple selected groups goes
+once under the shared branch. Missing labels form a separate group, distinct
+from empty values. Every selected reachable object remains represented once.
+
+Consequently, a group's branch width excludes inter-group shared objects and
+is not its full overlapping reachable total. Use `top --by tenant` and `compare`
+for those totals and intersections. Groups refer only to goroutines matching
+the original selection. The six sample types retain selection-wide semantics:
+`exclusive_space` still means exclusive to that entire selection versus all
+outside modeled roots, not exclusive to an individual grouping value. Root and
+object frames within a group continue to describe representative reference paths.
+
+Grouping requires pprof paths mode; JSON and default summary export are
+unchanged. It adds one reachable-set traversal per group, up to
+O(K × (V + E) + R + G log G) work before path rendering, using O(V + R + G)
+auxiliary storage rather than retaining K reachable sets. Grouping a high-cardinality
+key such as a unique request ID can be expensive. Traversal supports cancellation.
+
+For a complete incident with before/after profiles, see
+[webhook retry diagnosis](../examples/webhook_retries/README.md). It demonstrates
+tenant ranking, retry-stage investigation, large backing-array references, and
+verification after copying a small slice.
+
 ## Export reference paths for GoLand
 
 Use the opt-in paths mode for an object-level hierarchy in imported pprof views:

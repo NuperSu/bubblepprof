@@ -19,6 +19,7 @@ func runExport(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	format := fs.String("format", "pprof", "pprof or json")
 	mode := fs.String("pprof-mode", "summary", "pprof hierarchy: summary or paths")
+	by := fs.String("by", "", "partition paths by a label key; shared objects get a separate branch")
 	depth := fs.Int("max-path-depth", memusage.DefaultPprofPathDepth, "maximum object frames in paths mode (0 for full paths)")
 	output := fs.String("o", "-", "output path (- for stdout)")
 	include := fs.Bool("include-system", false, "include system/background goroutines in selection")
@@ -46,6 +47,9 @@ func runExport(args []string, stdout, stderr io.Writer) int {
 		err = fmt.Errorf("max path depth must be 0 or at least 2")
 	}
 	fs.Visit(func(f *flag.Flag) {
+		if err == nil && f.Name == "by" && (*format != "pprof" || *mode != "paths" || *by == "") {
+			err = fmt.Errorf("by requires a non-empty label key and pprof paths mode")
+		}
 		if err == nil && f.Name == "pprof-mode" && *format != "pprof" {
 			err = fmt.Errorf("pprof mode requires pprof format")
 		}
@@ -68,7 +72,7 @@ func runExport(args []string, stdout, stderr io.Writer) int {
 	// Prepare output before opening a destination so analysis errors don't truncate it.
 	var write func(io.Writer) error
 	if *format == "pprof" {
-		pprofOpts := memusage.PprofOptions{Mode: *mode}
+		pprofOpts := memusage.PprofOptions{Mode: *mode, By: *by}
 		if *mode == "paths" {
 			pprofOpts.MaxPathDepth = *depth
 		}

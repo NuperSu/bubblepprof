@@ -20,6 +20,7 @@ const DefaultPprofPathDepth = 64
 type PprofOptions struct {
 	Mode         string
 	MaxPathDepth int
+	By           string // Partition paths by this label among selected goroutines.
 }
 
 const pathExportSemantics = "Synthetic reference paths, not execution or allocation stacks. One shortest representative path per distinct reachable object; choosing a goroutine does not establish ownership. Shared objects are counted once, not once per path. Values are shallow bytes/counts; cumulative widths are not dominator retained sizes. Separate selectors are not additive. Omitted-reference markers abbreviate paths without dropping objects or changing totals."
@@ -37,6 +38,9 @@ func (s *Snapshot) ExportPprof(ctx context.Context, req Request, opts PprofOptio
 		return nil, fmt.Errorf("max path depth must be 0 or at least 2")
 	}
 	if opts.Mode == "summary" {
+		if opts.By != "" {
+			return nil, fmt.Errorf("grouping requires paths mode")
+		}
 		if opts.MaxPathDepth != 0 {
 			return nil, fmt.Errorf("max path depth requires paths mode")
 		}
@@ -91,6 +95,14 @@ func (s *Snapshot) ExportPprof(ctx context.Context, req Request, opts PprofOptio
 		return nil, err
 	}
 	p := newPprof(pathExportSemantics)
+	var groups []string
+	if opts.By != "" {
+		groups, err = s.exportGroups(ctx, goroutines, opts.By)
+		if err != nil {
+			return nil, err
+		}
+		p.Comments = append(p.Comments, "Grouped by "+strconv.Quote(opts.By)+" within the selection. Single-group branches contain objects reached by only that selected group; objects reached by multiple groups appear once in a shared-across-groups branch. Missing labels form a separate group. Branch widths are not each group's full reachable total; use top/compare for overlapping group totals. Exclusive/shared sample types remain relative to all outside modeled roots of the original selection.")
+	}
 	if !s.metadata.ReferenceProvenance {
 		p.Comments = append(p.Comments, "Reference slot provenance was not retained; unavailable pointer offsets are omitted.")
 	}
@@ -133,7 +145,11 @@ func (s *Snapshot) ExportPprof(ctx context.Context, req Request, opts PprofOptio
 		if _, shared := in.outside[id]; shared {
 			partition = 1
 		}
-		locations := []*profile.Location{selectionLoc, partitions[partition], frames.location(fmt.Sprintf("representative goroutine %d", root.gid)), frames.location(rootName)}
+		locations := []*profile.Location{selectionLoc}
+		if groups != nil {
+			locations = append(locations, frames.location(groups[id]))
+		}
+		locations = append(locations, partitions[partition], frames.location(fmt.Sprintf("representative goroutine %d", root.gid)), frames.location(rootName))
 		appendObjects := func(ids []snapshotgraph.ObjectID) error {
 			for i, step := range ids {
 				if i%1024 == 0 {
@@ -187,6 +203,48 @@ func (s *Snapshot) ExportPprof(ctx context.Context, req Request, opts PprofOptio
 		return nil, err
 	}
 	return p, ctx.Err()
+}
+
+// Traverse one group at a time and retain only one membership category per
+// object, keeping auxiliary storage O(V+R+G), rather than O(groups*V).
+// Membership comes from reachability, never from the representative root.
+func (s *Snapshot) exportGroups(ctx context.Context, goroutines []snapshotgraph.GoroutineReachability, by string) ([]string, error) {
+	roots := map[string][]snapshotgraph.RootRef{}
+	for _, g := range goroutines {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		value, present := s.labels[g.GoroutineID][by]
+		name := "group " + strconv.Quote(by) + "=" + strconv.Quote(value) + " only"
+		if !present {
+			name = "group missing label " + strconv.Quote(by) + " only"
+		}
+		roots[name] = append(roots[name], g.Roots...)
+	}
+	names := make([]string, 0, len(roots))
+	for name := range roots {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	groups := make([]string, len(s.analysis.Graph.Objects))
+	shared := "shared across " + strconv.Quote(by) + " groups"
+	for _, name := range names {
+		set, err := s.walk(ctx, roots[name])
+		if err != nil {
+			return nil, err
+		}
+		for id := range set {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if groups[id] == "" {
+				groups[id] = name
+			} else {
+				groups[id] = shared
+			}
+		}
+	}
+	return groups, ctx.Err()
 }
 
 type pprofFrames struct {
