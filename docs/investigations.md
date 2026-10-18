@@ -82,7 +82,7 @@ Start or restart the order example first if the log example is still running:
 ```sh
 bubblepprof fetch http://127.0.0.1:6060 -o before.tar
 curl -fsS http://127.0.0.1:6060/stats
-# After observing more completed work:
+# Capture again after more orders complete
 bubblepprof fetch http://127.0.0.1:6060 -o after.tar
 bubblepprof diff before.tar after.tar --by tenant
 bubblepprof diff before.tar after.tar --labels tenant=atlas-bikes --format json

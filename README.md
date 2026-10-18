@@ -105,7 +105,7 @@ go func() {
 ## Querying memory usage
 
 ```bash
-# How much heap do tenant=acme goroutines hold?
+# Heap reachable from tenant=acme goroutines
 curl -s -X POST http://127.0.0.1:6060/debug/memusage \
   -H 'Content-Type: application/json' \
   -d '{"labels":{"tenant":"acme"}}' | jq .
@@ -176,17 +176,17 @@ The `code` field distinguishes failure modes:
 In-process analysis temporarily allocates roughly the workload's live heap again inside the profiled process. For large heaps or tight memory limits, use external analysis: the target serves a bundle and the CLI analyses it.
 
 ```bash
-# One step: fetch a bundle from the target and analyse it
+# Fetch and analyse a bundle
 bubblepprof memusage http://127.0.0.1:6060 -labels tenant=acme
 
-# Or two steps: save the bundle, analyse it later (or elsewhere)
+# Save a bundle for later analysis
 bubblepprof fetch http://127.0.0.1:6060 -o app.tar
 bubblepprof memusage app.tar -labels tenant=acme,tier=enterprise
 
-# Use -label repeatedly when a label value contains a comma
+# Repeat -label for values containing commas
 bubblepprof memusage app.tar -label tenant=acme -label note=a,b
 
-# Render the same measurement as stable key/value text
+# Print stable key/value text
 bubblepprof memusage app.tar -labels tenant=acme -format text
 
 # List exact label sets and goroutine counts without building the heap graph
@@ -217,17 +217,17 @@ go run ./examples/order_pipeline
 Then in another terminal:
 
 ```bash
-# Query memory held by the atlas-bikes tenant aggregator
+# Heap reachable from the atlas-bikes tenant goroutines
 curl -s -X POST http://127.0.0.1:6060/debug/memusage \
   -H 'Content-Type: application/json' \
   -d '{"labels":{"tenant":"atlas-bikes"}}' | jq .
 
-# Query memory held by notification workers
+# Heap reachable from notification workers
 curl -s -X POST http://127.0.0.1:6060/debug/memusage \
   -H 'Content-Type: application/json' \
   -d '{"labels":{"component":"async","role":"notification_worker"}}' | jq .
 
-# A missing label returns zero matches, not an error
+# An unmatched selector succeeds with zero matches
 curl -s -X POST http://127.0.0.1:6060/debug/memusage \
   -H 'Content-Type: application/json' \
   -d '{"labels":{"tenant":"nonexistent"}}' | jq .
@@ -295,7 +295,7 @@ curl -s -X POST http://127.0.0.1:6060/debug/memusage \
   -H 'Content-Type: application/json' \
   -d '{"labels":{"role":"allocator"}}' | jq .
 
-# Heap reachable from heap-scan workers (resident heap visible from matched roots)
+# Resident heap reachable from heap-scan workers
 curl -s -X POST http://127.0.0.1:6060/debug/memusage \
   -H 'Content-Type: application/json' \
   -d '{"labels":{"role":"heap-scan"}}' | jq .
@@ -319,7 +319,7 @@ that with the shared dictionary.
 # Default: ~736 MiB live (24 ingesters * 24 MiB private + 160 MiB shared dictionary)
 go run ./examples/log_ingest
 
-# Heavier:
+# Run 8 tenants with 4 shards each and a 256 MiB shared dictionary
 go run ./examples/log_ingest -tenants 8 -shards 4 -dict-mb 256
 ```
 
@@ -346,21 +346,21 @@ does not measure exclusive memory. As you add labels the match narrows,
 (the shared dictionary) stays roughly constant:
 
 ```bash
-# Everything tenant=atlas-bikes holds, across all its streams and shards:
+# Heap reachable from tenant=atlas-bikes across all streams and shards
 curl -s -XPOST 127.0.0.1:6060/debug/memusage -d '{"labels":{"tenant":"atlas-bikes"}}' | jq .
 
-# Same question answered out of process via the external analyser:
+# Run the same query with the external analyser
 bubblepprof memusage http://127.0.0.1:6060 -labels tenant=atlas-bikes
 
-# Narrow to one stream, then one shard — reachable falls, global_overlap holds steady:
+# Narrow to one stream, then one shard; global overlap stays roughly constant
 curl -s -XPOST 127.0.0.1:6060/debug/memusage -d '{"labels":{"tenant":"atlas-bikes","stream":"app"}}' | jq .
 curl -s -XPOST 127.0.0.1:6060/debug/memusage -d '{"labels":{"tenant":"atlas-bikes","stream":"app","shard":"0"}}' | jq .
 
-# Cross-cutting views that don't follow the tenant axis at all:
+# Select by region or tier
 curl -s -XPOST 127.0.0.1:6060/debug/memusage -d '{"labels":{"region":"eu-west"}}'  | jq .
 curl -s -XPOST 127.0.0.1:6060/debug/memusage -d '{"labels":{"tier":"enterprise"}}' | jq .
 
-# Everything: global_overlap ~= dictionary size, reachable ~= all chunks + dictionary:
+# All ingesters: global_overlap ~= dictionary; reachable ~= chunks + dictionary
 curl -s -XPOST 127.0.0.1:6060/debug/memusage -d '{"labels":{"service":"log-ingester"}}' | jq .
 ```
 
@@ -408,7 +408,7 @@ See [`docs/limitations.md`](docs/limitations.md) for a complete list. Limitation
 ## Development tools
 
 ```bash
-# Probe runtime.g.labels offset; prints a pasteable runtimelayout.TableEntry
+# Print a runtimelayout.TableEntry for the current runtime.g.labels offset
 go run ./cmd/labeloffsetprobe
 
 # Run all tests

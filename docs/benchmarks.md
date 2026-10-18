@@ -90,21 +90,21 @@ the cost of the per-query BFS from the cost of the structural graph build.
 Requires Linux + `/usr/bin/time` (GNU time) + `python3`.
 
 ```bash
-# quick: 4 static configs (2 heap × 2 goroutines), validates end-to-end
+# Quick sweep: 4 static configurations (2 heap sizes × 2 goroutine counts)
 bash bench/run.sh --quick
 
-# full: static thesis sweep (120 configs × 20 iterations, several hours)
+# Full thesis sweep: 120 static configurations × 20 iterations; takes several hours
 bash bench/run.sh --full
 
-# live variants: rotating workload, no pre-measurement GC
+# Live sweeps: rotating workload with pre-measurement GC disabled
 bash bench/run.sh --quick-live
 bash bench/run.sh --full-live
 
-# target RSS comparison: in-process analysis vs external-analyser target capture
+# Compare target RSS for in-process analysis and bundle capture
 BENCH_MODES="compute bundle" bash bench/run.sh --quick
 BENCH_MODES="compute bundle" bash bench/run.sh --quick-live
 
-# inspect a single configuration:
+# Measure one configuration
 go run ./cmd/bench -mode compute -heap-mb 500 -goroutines 1000 \
   -iterations 20 -warmup 3 \
   -trace bench/results/single.trace \

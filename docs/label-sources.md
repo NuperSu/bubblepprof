@@ -35,7 +35,7 @@ Profiled applications must use standard `runtime/pprof` labels:
 import "runtime/pprof"
 
 pprof.Do(ctx, pprof.Labels("job", "42"), func(ctx context.Context) {
-    // work attributed to the "job=42" bubble
+    // Run work with the job=42 label.
 })
 ```
 

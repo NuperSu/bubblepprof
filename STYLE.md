@@ -10,6 +10,6 @@ Preserve useful headings, tables, lists, examples, and links. Use bold for label
 when it helps scanning. Prefer periods or commas to decorative em dashes.
 Read each document in full before editing and check that edits preserve meaning.
 
-The current prose cleanup covers `README.md` and `docs/`. Leave source code and
-comments, including comments in documentation examples, unchanged unless the
-user extends the scope.
+The current prose cleanup covers `README.md` and `docs/`, including comments
+in documentation code blocks. Preserve executable code and commands. Leave
+source files unchanged unless the user extends the scope.
