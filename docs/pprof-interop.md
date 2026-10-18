@@ -2,7 +2,7 @@
 
 ## Capture ordinary profiles alongside a heap dump
 
-Optional standard profiles are enabled through the existing bundle handler:
+Enable standard profiles through the bundle handler:
 
 ```go
 bubblepprof.RegisterBundleWithOptions(mux, bubblepprof.BundleOptions{
@@ -20,11 +20,12 @@ go tool pprof -top profiles/heap.pb.gz
 go tool pprof -top profiles/goroutine.pb.gz
 ```
 
-Both options default to false, preserving capture cost and existing defaults.
-Capture stays independent from analysis. The heap dump is collected first,
-then each optional profile. Metadata records the heap dump's start/end and each
-profile's separate collection interval, plus available application build data.
-These are associated observations, not perfectly synchronized views.
+Both options default to false. The handler collects the heap dump first,
+then each optional profile, independently of analysis. Metadata records the heap
+dump's start/end and each profile's separate collection interval, plus available
+application build data.
+The collection intervals differ, so the profiles and dump can show different
+process states.
 
 The standard heap profile describes sampled allocations; its weighted values
 are not the complete object-reference graph. The goroutine profile describes
@@ -68,10 +69,10 @@ Zero-object partitions are omitted. A zero-sized object still contributes to
 object counts. Results for separate selectors are not additive.
 
 The summary hierarchy contains only explicitly named `[bubblepprof summary]` frames:
-selected reachable set, then exclusive/shared reachability. These are synthetic
-summary categories, **not allocation stacks or execution stacks**. No object
-address is turned into a code location, no reference path is disguised as a
-call stack, and a shared object is not duplicated for every root reaching it.
+selected reachable set, then exclusive/shared reachability. These synthetic
+categories describe reference relationships rather than allocation or execution
+stacks. Heap addresses remain object identifiers, and each shared object
+contributes once regardless of how many roots reach it.
 Flamegraph width means reachable shallow bytes (or the chosen custom metric),
 not allocation rate or dominator retained size. Choose the sample type explicitly.
 The native `objects` and `explain` commands retain richer graph evidence.
@@ -120,9 +121,8 @@ verification after copying a small slice.
 
 ## Export reference paths for GoLand
 
-Use the opt-in paths mode for an object-level hierarchy in imported pprof views:
-
-Paths mode is a source feature added after v0.3.0; the published v0.3.0 binaries
+Use paths mode for an object-level hierarchy in imported pprof views.
+It was added after v0.3.0; the published v0.3.0 binaries
 provide summary export only. Build the updated checkout with
 `go build -o ./bubblepprof ./cmd/bubblepprof` and invoke `./bubblepprof`, or use
 the locally generated `dist/goland/bubblepprof` for the fixture below.
@@ -146,14 +146,14 @@ graph or tree. The profile contains this hierarchy:
           [bubblepprof reference] object 0x… shallow=1048576 bytes via pointer +0x8
 ```
 
-These names use genuine snapshot evidence: goroutine IDs, available stack-root
+Frame names use snapshot evidence: goroutine IDs, available stack-root
 function names or other root kinds, allocation addresses, recorded shallow
 sizes, and pointer-slot offsets when retained. The numeric pointer offset is in
 the preceding allocation. Unknown offsets are omitted. Heap addresses are never
 encoded as code addresses, and no source files, concrete types, or field names
 are invented. Source navigation and disassembly are not supplied by this view.
 
-Every distinct selected reachable object contributes **one sample**, including
+Every distinct selected reachable object contributes one sample, including
 zero-sized objects. All six metric totals match summary export and native
 analysis. Shared objects are counted once, using one shortest representative path
 from the selected roots. Goroutines are ordered by ID, then roots and children
@@ -192,7 +192,7 @@ profile comments. See [GoLand fixture validation](pprof-paths-validation.md) for
 the generated real-capture fixture and import checklist. GoLand UI behavior
 awaits that manual import; pprof format, paths, and totals are tested automatically.
 
-## Inspect genuine allocation evidence
+## Inspect sampled allocation evidence
 
 ```sh
 bubblepprof objects capture.tar --labels tenant=atlas-bikes --limit 20 --format json
@@ -212,7 +212,7 @@ Objects without an associated sample receive no invented allocation origin.
 Missing buckets, ambiguous duplicate buckets, and samples outside known objects
 produce diagnostics. These associations are confined to one snapshot.
 
-Both synthetic reachability modes intentionally exclude allocation frames.
+Both synthetic reachability modes exclude allocation frames.
 Use an ordinary heap profile to study sampled allocations, and native object
 inspection to relate available sampled origins to current reference evidence.
 
@@ -227,9 +227,9 @@ Schema version 1 includes `capture`, `schema_version`, `labels`, `metadata`,
 resolved root counts, all reachable/exclusive/shared/overlap measures, the full
 size distribution, and root category/function counts. Counts and bytes are
 exact integers; consumers should preserve uint64 precision. Capture and parser
-metadata retain diagnostics. It is an aggregate interchange report, not a
-replacement for the native reference graph. The versioned snapshot `diff` JSON
-remains available for regression checks.
+metadata retain diagnostics. It reports aggregates; use the native reference
+graph for object and path inspection. The versioned snapshot `diff` JSON remains
+available for regression checks.
 
 ## Pyroscope smoke check
 
@@ -260,7 +260,7 @@ interpret sums across capture times as total reachable memory. In Pyroscope,
 select the custom metric and a single capture/time window to examine it; select
 `reachable_space`, `exclusive_space`, or `shared_space` as appropriate.
 
-Tested with standalone Pyroscope **v2.4.0**, legacy (`v1`) storage and ingester
+Tested with standalone Pyroscope v2.4.0, legacy (`v1`) storage and ingester
 write path. No Grafana plugin or backend dependency is required for ordinary
 bubblepprof use. See [phase 5 validation](phase-5-validation.md) for the tested
 backend configuration and results. Parca is not separately validated in this phase.

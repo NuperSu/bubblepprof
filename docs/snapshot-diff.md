@@ -26,15 +26,15 @@ Every selection reports before, after, and after-minus-before changes for:
 - Matched goroutine counts, resolved root-reference counts, root categories,
   and stack root function names available in the dump.
 
-Root counts count resolved reference occurrences, including repeated roots to
+Root counts measure resolved reference occurrences, including repeated roots to
 one object. Root functions describe stack root evidence, not allocation stacks.
 Empty functions and unsupported function information are not invented.
 Size distributions cover the full selected reachable set, including shared objects.
 
 Group mode compares the sorted union of observed values. `present: false` means
 no eligible goroutine matched; `present: true` with zero reachable bytes means a
-matched group with no resolved reachable memory. These are different states.
-A completely absent grouping key produces an empty group list.
+matched group with no resolved reachable memory. A completely absent grouping
+key produces an empty group list.
 
 Pair mode additionally compares A-only, B-only, intersection (`shared`), and
 union. The union can stay constant while shared memory increases. Pairwise
@@ -43,7 +43,7 @@ Group totals and overlap categories must not be summed: they can overlap.
 
 ## Compatibility and interpretation
 
-The report starts with compatibility evidence: application build, authoritative
+The report starts with compatibility details: application build, authoritative
 Go version and architecture from the dump, capture settings, completeness
 indicators, and selected goroutine/root counts. Known differences are reported;
 they do not prevent investigation. Architecture and build differences can

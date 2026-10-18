@@ -28,7 +28,7 @@ single exact pair, including values containing commas. Goroutines carrying the
 same selected labels are combined before reachability is measured.
 
 The listing defaults to descending size, with address and ID breaking ties.
-`--sort address` orders by address instead. `--limit 0` explicitly requests every
+`--sort address` orders by address instead. `--limit 0` requests every
 reachable object; the default is 20. An empty selection has zero matched
 goroutines, no objects, and an empty distribution.
 
@@ -97,7 +97,7 @@ memberships are computed independently of the number of printed paths.
 `reachable_sources` counts these source selections/categories/groups; they may
 select overlapping roots. It is not a count of distinct goroutines, objects,
 or independent retention paths. `paths_truncated` reports omitted sources.
-The report never chooses one reachable bubble as the object's owner.
+The report does not assign object ownership.
 
 ## Aggregate investigation
 
@@ -134,10 +134,9 @@ or `--path-objects`.
 
 Negative limits are rejected. Membership totals remain exact when names are
 truncated. A found witness records `total_steps` and `truncated`; a truncated
-listing shows the root-side prefix and does not pretend to show the entire
-route to the target. The target remains identified separately in the object
-report. A search that exhausts `--max-visited` reports `search_limit`, which is
-not evidence that the object is unreachable. Exact selection/group reachability
+listing shows only the root-side prefix of the route to the target. The target
+remains identified separately in the object report. A search that exhausts
+`--max-visited` reports `search_limit`, which is not evidence that the object is unreachable. Exact selection/group reachability
 is computed separately from this witness-search budget.
 
 Default output is bounded by object, membership, source, and path-step limits.

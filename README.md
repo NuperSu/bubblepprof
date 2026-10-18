@@ -1,6 +1,6 @@
 # bubblepprof
 
-`bubblepprof` is a Go heap-reference analyzer that reports reachable, exclusive, and shared memory per **pprof bubble** — a group of goroutines that share the same [`runtime/pprof`](https://pkg.go.dev/runtime/pprof) labels.
+`bubblepprof` is a Go heap-reference analyzer that reports reachable, exclusive, and shared memory per pprof bubble: a group of goroutines that share the same [`runtime/pprof`](https://pkg.go.dev/runtime/pprof) labels.
 
 Start with the [getting-started guide](docs/getting-started.md), then follow the
 [worker, shared-cache, growth, and pprof workflows](docs/investigations.md).
@@ -10,7 +10,7 @@ See [capture controls](docs/capture-reliability.md) and
 ## Project status
 
 The required features in roadmap phases 0–6 are complete, and the existing
-cross-platform CI matrix is confirmed passing, including the Linux ARM PIE
+cross-platform CI matrix passed as of 2026-10-10, including the Linux ARM PIE
 pprof export fix. [v0.3.0](https://github.com/NuperSu/bubblepprof/releases/tag/v0.3.0)
 is the first release of the completed roadmap, with portable CLI archives and
 checksums. See [completion status and future work](docs/project-status.md).
@@ -18,13 +18,13 @@ checksums. See [completion status and future work](docs/project-status.md).
 It works in two modes:
 
 - **In-process**: `POST /debug/memusage` captures and analyses a heap dump inside the profiled process and returns JSON.
-- **External analyser** (gops/pprof style): `GET /debug/memusage/bundle` streams a cheap capture bundle from the target; the `bubblepprof` CLI runs the same analysis out of process, so the target pays only for the stop-the-world dump, not for parsing or graph traversal.
+- **External analyser** (gops/pprof style): `GET /debug/memusage/bundle` streams a capture bundle from the target; the `bubblepprof` CLI parses the dump and traverses the graph outside the target process.
 
 ## What it does
 
-The standard Go profiling tools (`net/http/pprof`, `runtime/pprof`) answer process-level questions: total heap size, allocation hotspots, goroutine count. They do not answer per-workload questions like "how much heap is my `tenant=acme` checkout job holding right now?"
+The standard Go profiling tools (`net/http/pprof`, `runtime/pprof`) report total heap size, allocation hotspots, and goroutine count. Use `bubblepprof` to ask how much heap is reachable from your `tenant=acme` checkout job.
 
-`bubblepprof` answers that question via a single endpoint:
+For in-process analysis, call:
 
 ```
 POST /debug/memusage
@@ -49,7 +49,7 @@ go get github.com/NuperSu/bubblepprof@latest
 go mod tidy
 ```
 
-The module path is `github.com/NuperSu/bubblepprof`; the public API lives in `github.com/NuperSu/bubblepprof/pkg/bubblepprof`. There is nothing to install beyond `go get` — no codegen, no cgo, no extra runtime dependency.
+The module path is `github.com/NuperSu/bubblepprof`; the public API lives in `github.com/NuperSu/bubblepprof/pkg/bubblepprof`. The library needs no code generation, cgo, or extra runtime dependency.
 
 For the external analyser CLI:
 
@@ -66,7 +66,7 @@ mux := http.NewServeMux()
 bubblepprof.Register(mux) // mounts /debug/memusage and /debug/memusage/bundle
 ```
 
-`Register` makes the two endpoints share one single-flight gate (each triggers a stop-the-world heap dump, so only one runs at a time). To mount just one of them, use `RegisterMemUsage(mux)` or `RegisterBundle(mux)`.
+`Register` allows only one capture at a time across the two endpoints because each triggers a stop-the-world heap dump. To mount just one of them, use `RegisterMemUsage(mux)` or `RegisterBundle(mux)`.
 
 For custom options:
 
@@ -92,7 +92,7 @@ pprof.Do(ctx, pprof.Labels("job", "42", "tenant", "acme"), func(ctx context.Cont
 })
 ```
 
-For long-lived goroutines, stamp labels at goroutine start:
+For long-lived goroutines, set labels at goroutine start:
 
 ```go
 go func() {
@@ -173,7 +173,7 @@ The `code` field distinguishes failure modes:
 
 ## External analyser mode
 
-In-process analysis allocates roughly the workload's live heap again (transiently) inside the profiled process. When that is unacceptable — large heaps, tight memory limits — move the analysis out of process: the target serves a **bundle** and the CLI does the rest.
+In-process analysis temporarily allocates roughly the workload's live heap again inside the profiled process. For large heaps or tight memory limits, use external analysis: the target serves a bundle and the CLI analyses it.
 
 ```bash
 # One step: fetch a bundle from the target and analyse it
@@ -204,9 +204,9 @@ A bundle is a plain tar stream containing:
 - `rodata/*` — a snapshot of the target's read-only memory segments, so ordinary string-literal labels like `pprof.Labels("job", "42")` can be recovered out of process (their bytes live in `.rodata`, not the heap);
 - `meta.json` — format version, capture time, producer, runtime info.
 
-When the rodata snapshot is unavailable on the target platform, the bundle remains analysable and literal labels surface as `string_missing` — exactly like the in-process endpoint with `DisableProcessMemoryReader`.
+When the rodata snapshot is unavailable on the target platform, the bundle remains analysable and literal labels return `string_missing`, as when the in-process endpoint uses `DisableProcessMemoryReader`.
 
-On the target, only `debug.WriteHeapDump` (stop-the-world) plus file streaming runs; no parsing, no graph build. The endpoint accepts `?gc=0|1` to override the pre-dump GC per request.
+The target writes the stop-the-world dump and streams the files. The CLI parses the dump and builds the graph. The endpoint accepts `?gc=0|1` to override the pre-dump GC per request.
 
 ## Running the demo
 
@@ -270,9 +270,8 @@ This requires the updated checkout; published v0.3.0 has summary export only.
 
 ## Load-test example (`profiler_load`)
 
-`profiler_load` is a stress test that sustains a large number of labeled goroutines
-and a configurable resident heap, giving `/debug/memusage` meaningful bytes to attribute
-to each bubble.
+`profiler_load` runs labeled goroutines with a configurable resident heap
+to stress-test `/debug/memusage`.
 
 ```bash
 # Default: 768 workers, 160 MiB pinned resident heap
@@ -282,7 +281,7 @@ go run ./examples/profiler_load
 go run ./examples/profiler_load -mem-mb 500 -workers 1024 -duration 2m
 ```
 
-Six worker types are distributed round-robin — each carries a `role` label,
+Six worker types are distributed round-robin. Each carries a `role` label,
 a `pool` label (`compute`, `memory`, or `pipeline`), and a `shard` label:
 
 ```bash
@@ -312,9 +311,9 @@ Use it to stress-test label recovery and reachability performance on realistic h
 
 ## Multi-tenant example (`log_ingest`)
 
-`log_ingest` models a multi-tenant in-memory log ingester (Loki / Cortex / Mimir flavor),
-the canonical place where "how much heap is tenant X holding right now?" is a real
-operational question. It is the example that best shows what bubblepprof is *for*.
+`log_ingest` models a multi-tenant in-memory log ingester in the style of Loki,
+Cortex, or Mimir. Use it to query the heap reachable from each tenant and compare
+that with the shared dictionary.
 
 ```bash
 # Default: ~736 MiB live (24 ingesters * 24 MiB private + 160 MiB shared dictionary)
@@ -325,7 +324,7 @@ go run ./examples/log_ingest -tenants 8 -shards 4 -dict-mb 256
 ```
 
 One long-lived ingester goroutine per `(tenant, stream, shard)` keeps references to a ring of
-in-memory log chunks held **only on its own stack** — no chunk is shared between workloads.
+in-memory log chunks referenced only from its own stack. No chunk is shared between workloads.
 Every ingester also references a single process-wide interned-label dictionary, which is the
 main intentionally shared bulk allocation. Runtime and library structures can also
 contribute sharing and global overlap. Labels form a six-dimension hierarchy you
@@ -341,9 +340,9 @@ shard   = 0..shards-1
 ```
 
 In this deliberately isolated example, subtracting global overlap approximates the chunk
-memory. In general this difference is not exclusive memory: other goroutines can still
-reach these objects. As you add
-labels the match narrows, `reachable_bytes` shrinks with it, and `global_overlap_bytes`
+memory. Other goroutines can still reach these objects in general, so this difference
+does not measure exclusive memory. As you add labels the match narrows,
+`reachable_bytes` shrinks with it, and `global_overlap_bytes`
 (the shared dictionary) stays roughly constant:
 
 ```bash
@@ -376,10 +375,10 @@ Example progression (small run, `-dict-mb 32 -ring 8 -chunk-kb 256`), reading
 {service:log-ingester}            -> all / 57 / 33 / 24
 ```
 
-The example sets **no** finalizers on chunks (a finalizer would make an object a global root
-and pollute per-tenant attribution) — which is exactly what keeps `reachable − global_overlap`
-close to the chunk total in this example. Interface data-word reachability is fully preserved for current Go
-versions (1.24+): the runtime's GC bitmap already emits interface data words as ordinary
+The example sets no finalizers on chunks. A finalizer would make an object a global
+root and affect global overlap; without them, `reachable − global_overlap` stays
+close to the chunk total in this example. Interface data-word reachability is
+preserved for Go versions 1.24+: the runtime's GC bitmap already emits interface data words as ordinary
 pointer slots, so no concrete-type restriction is needed on the data path.
 
 ## Security and performance
@@ -393,17 +392,17 @@ pointer slots, so no concrete-type restriction is needed on the data path.
 
 Latency is proportional to live heap size. Concurrent callers receive `429 Too Many Requests`.
 
-`/debug/memusage/bundle` hands out the full heap dump and read-only program memory of the process — the same data exposure as `/debug/pprof` heap and goroutine dumps combined.
+`/debug/memusage/bundle` hands out the full heap dump and read-only program memory of the process, with the same data exposure as `/debug/pprof` heap and goroutine dumps combined.
 
-**Protect both endpoints with the same controls you apply to `/debug/pprof`.** Do not expose them to untrusted callers.
+Protect both endpoints with the same controls you apply to `/debug/pprof`. Do not expose them to untrusted callers.
 
 ## Current limitations
 
-See [`docs/limitations.md`](docs/limitations.md) for a complete list. Key points:
+See [`docs/limitations.md`](docs/limitations.md) for a complete list. Limitations include:
 
-- Stable runtime layout families are **Go 1.24–1.27**, with little-endian 32-bit and 64-bit pointer widths. The cross-platform CI matrix is confirmed passing. See [supported platforms and CI versions](docs/releases.md#supported-platforms) for runtime coverage and cross-compiled release targets. Gotip layouts are experimental and revision-sensitive; unknown layouts return `unsupported_runtime`.
-- Ordinary string literal labels are recovered via the in-process reader on Linux, macOS, FreeBSD, and Windows. On FreeBSD specifically, recovery requires *either* procfs mounted at `/proc` (the reader uses `/proc/self/mem`) *or* a non-PIE binary (the reader falls back to the on-disk ELF; PIE would shift the runtime addresses and break that fallback). On other platforms — or on FreeBSD when neither condition holds — literal labels return `string_missing`.
-- Sizes are **shallow** (the object itself, not transitive) and counts are **BFS-reachable** from the matched goroutine roots, not total process heap.
+- Stable runtime layout families are Go 1.24–1.27, with little-endian 32-bit and 64-bit pointer widths. The cross-platform CI matrix is confirmed passing. See [supported platforms and CI versions](docs/releases.md#supported-platforms) for runtime coverage and cross-compiled release targets. Gotip layouts are experimental and revision-sensitive; unknown layouts return `unsupported_runtime`.
+- Ordinary string literal labels are recovered via the in-process reader on Linux, macOS, FreeBSD, and Windows. On FreeBSD, recovery requires either procfs mounted at `/proc` (the reader uses `/proc/self/mem`) or a non-PIE binary (the reader falls back to the on-disk ELF; PIE would shift the runtime addresses and break that fallback). On other platforms, or on FreeBSD when neither condition holds, literal labels return `string_missing`.
+- Sizes are shallow (the object itself, not transitive) and counts are BFS-reachable from the matched goroutine roots, not total process heap.
 - Global and system overlap is reported separately; it is not subtracted automatically.
 
 ## Development tools
@@ -439,7 +438,7 @@ or exclusivity relative to all other goroutines.
 
 ## Reuse one offline snapshot
 
-Prepare a batch of existing AND label selectors in `queries.json`:
+Prepare a batch of AND label selectors in `queries.json`:
 
 ```json
 [
@@ -467,7 +466,7 @@ releases the graph and cached sets; extracted bundle files are needed only durin
 loading. The internal session API is experimental.
 
 Capture identity uses the existing bundle timestamp and producer metadata. Go version
-and architecture come from the authoritative heap dump parameters. New bundles include available application build information and capture settings;
+and architecture come from the heap dump parameters. New bundles include available application build information and capture settings;
 older version-1 bundles leave these fields unknown. Validation status `parsed`
 means the parser accepted the dump; `diagnostics_present` calls for inspection of the
 warnings, label recovery, and unresolved reference counters. Neither status guarantees

@@ -48,6 +48,4 @@ source links, deeper profiling integrations, compact/external-memory graph
 processing, and optional core-dump import. Runtime metadata and concurrent
 capture improvements remain research directions.
 
-These are future opportunities rather than unfinished requirements for the
-current implementation. See [limitations](limitations.md) for current operational
-and analysis boundaries.
+See [limitations](limitations.md) for current operational and analysis boundaries.

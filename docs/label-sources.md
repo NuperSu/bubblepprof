@@ -2,12 +2,11 @@
 
 ## Goal
 
-`bubblepprof` reports heap memory usage for *pprof bubbles* — groups of
-goroutines that share the same `runtime/pprof` labels. To do that it
-needs to know, for every goroutine in a heap snapshot, which pprof
-labels were attached to it.
+`bubblepprof` reports heap memory usage for *pprof bubbles*: groups of
+goroutines that share the same `runtime/pprof` labels. It recovers the labels
+attached to each goroutine in the heap snapshot.
 
-The product has two query surfaces: an in-process HTTP endpoint and an
+There are two ways to query a snapshot: an in-process HTTP endpoint and an
 external analyser (the `bubblepprof` CLI working from a capture bundle
 served by `GET /debug/memusage/bundle`). Both run the same label
 recovery described here. The in-process endpoint is:
@@ -28,11 +27,9 @@ The endpoint returns the total shallow size of heap objects reachable
 from non-system goroutines whose ordinary `runtime/pprof` labels contain
 all requested key/value pairs.
 
-This document describes where those labels come from.
-
 ## Required user labeling model
 
-Profiled applications must use **standard `runtime/pprof` labels**:
+Profiled applications must use standard `runtime/pprof` labels:
 
 ```go
 import "runtime/pprof"
@@ -72,11 +69,8 @@ Labels and heap reachability come from the same stopped-world snapshot
 (`runtime/debug.WriteHeapDump`), so the answer to "which goroutines were
 labeled `job=42` when the heap was sampled?" is internally consistent.
 
-Heap-native recovery is the only label source: no separately captured
-goroutine profiles, no wrapper manifests, no label sidecar files.
-
 If heap-native recovery fails or is incomplete, the endpoint returns an
-explicit error — it never silently falls back to an alternative source or
+explicit error. It never silently falls back to an alternative source or
 returns a partial count as success.
 
 ### Why heap-native
@@ -122,9 +116,8 @@ Because `runtime.g` field offsets depend only on pointer width (not
 architecture), a single table entry covers all 64-bit LE platforms and another
 covers all 32-bit LE platforms for a given Go version.
 
-This is **not** universal support. Other Go versions need their own
-verified entries (or a runtime layout provider) before heap-native
-recovery is reliable.
+Other Go versions need their own verified entries (or a runtime layout provider)
+before heap-native recovery is reliable.
 
 When the runtime layout is unsupported, the endpoint returns
 `unsupported_runtime` without building the object graph.
@@ -169,7 +162,7 @@ The external analyser requires only a capture bundle — the same heap
 dump plus the target's read-only segment snapshot and metadata, in one
 tar stream.
 
-No `labels.json`. No `goroutine.pprof`. No wrapper manifest.
+Neither path requires `labels.json`, `goroutine.pprof`, or a wrapper manifest.
 
 ## labeloffsetprobe (development only)
 
@@ -178,8 +171,8 @@ No `labels.json`. No `goroutine.pprof`. No wrapper manifest.
 the product interface.
 
 When exactly one candidate offset is found, the tool prints a ready-to-paste
-Go struct literal — a `runtimelayout.TableEntry` with the correct
-`VersionPrefix`, `PtrSize`, `BigEndian`, and `GLabelsOffset` — that can be
+Go struct literal: a `runtimelayout.TableEntry` with the correct
+`VersionPrefix`, `PtrSize`, `BigEndian`, and `GLabelsOffset` that can be
 copied directly into `internal/runtimelayout/table.go`.
 
 ```bash

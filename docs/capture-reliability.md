@@ -1,8 +1,8 @@
 # Capture controls and reliability
 
-Capture continues to use `runtime/debug.WriteHeapDump`; offline analysis needs
-no running target, custom runtime, eBPF, or core dump. `Register` shares a single
-capture gate between the in-process and bundle endpoints. Separate handler
+Capture uses `runtime/debug.WriteHeapDump`. Offline analysis reads saved bundles
+without a running target, custom runtime, eBPF, or core dump. `Register` shares
+a single capture gate between the in-process and bundle endpoints. Separate handler
 instances have separate gates; use `RegisterWithOptions` to coordinate both.
 
 ```go
@@ -43,18 +43,18 @@ the endpoints and saved artifacts with the controls used for Go pprof.
 When both handlers are registered together, the larger configured cooldown
 applies to their shared gate. Concurrent requests return `429 busy`. During
 cooldown they return `429 cooldown` and an integer `Retry-After` header rounded
-up to seconds. Invalid negative cooldown/size settings return a clear capture
+up to seconds. Invalid negative cooldown/size settings return a capture
 configuration failure. `GET ?gc=0|1` continues to override GC for a bundle request.
 
 The free-space check uses bytes available to the current user. Space can change
 immediately after checking; it is not a reservation or an accurate prediction
-of final dump size. The modest default is an early rejection of obviously full
-scratch storage. Set a larger minimum for known workloads. On other platforms
+of final dump size. The default rejects captures when scratch storage has less
+than 64 MiB available. Set a larger minimum for known workloads. On other platforms
 the default check is best effort; an explicitly configured minimum requires a
 supported free-space implementation.
 
 `WriteHeapDump` cannot be interrupted or bounded while writing through its raw
-file descriptor. A heap size limit is therefore a post-capture check, and cannot
+file descriptor. The heap size limit is checked after capture and cannot
 prevent that write from temporarily exceeding the limit or filling a disk.
 An outgoing artifact limit can abort an already-started response; the handler
 aborts the connection so a partial tar is not presented as a complete capture.
@@ -84,7 +84,7 @@ Validation streams payloads without loading the capture into memory or creating
 a second extracted heap copy. It checks transport structure; full heap record
 and runtime-layout validation happens during analysis.
 
-Offline archive readers retain metadata/profile/segment allocation bounds and
+Offline archive readers bound metadata, profile, and segment allocations and
 reject duplicate members. Heap parsing bounds strings and memory records and
 checks address arithmetic. Malformed headers cannot grow without a bound.
 Graph construction checks byte-total overflow and supports cancellation without

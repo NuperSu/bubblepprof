@@ -25,7 +25,7 @@ Ordinary pprof label strings created with `pprof.Labels("key", "value")` may hav
 `bubblepprof` recovers those bytes using an in-process reader:
 
 - **Linux**: `/proc/self/mem`.
-- **FreeBSD**: `/proc/self/mem` when procfs is mounted. When procfs is absent (the FreeBSD default), the reader falls back to the on-disk ELF executable. That fallback reads PT_LOAD segments at their static `Vaddr` values, so it is **only correct for non-PIE binaries** — a PIE binary would have a randomized runtime load bias that the ELF fallback does not correct. In practice this means: FreeBSD support requires *either* procfs mounted at `/proc` *or* a non-PIE build; otherwise literal-string labels return `string_missing`.
+- **FreeBSD**: `/proc/self/mem` when procfs is mounted. When procfs is absent (the FreeBSD default), the reader falls back to the on-disk ELF executable. That fallback reads PT_LOAD segments at their static `Vaddr` values, so it is **only correct for non-PIE binaries** — a PIE binary would have a randomized runtime load bias that the ELF fallback does not correct. FreeBSD support therefore requires either procfs mounted at `/proc` or a non-PIE build; otherwise literal-string labels return `string_missing`.
 - **macOS**: current executable Mach-O segments with ASLR slide correction.
 - **Windows** (including Wine): current executable PE sections with ASLR slide correction.
 
@@ -37,7 +37,7 @@ Heap-allocated label strings (e.g., from `strings.Clone("value")`) do not requir
 
 ## Shallow sizes only
 
-`reachable_bytes` is the **sum of shallow sizes** of heap objects reachable from matched goroutine roots. Each object is counted once. The size is the object's own footprint — not the transitive size of everything it points to.
+`reachable_bytes` is the **sum of shallow sizes** of heap objects reachable from matched goroutine roots. Each object is counted once. The size is the object's own footprint; it excludes the transitive size of everything it points to.
 
 This is consistent with how `runtime.MemStats` counts objects, but it means that two goroutines sharing a large buffer will each appear to "reach" the full buffer; overlap with global or system roots is reported separately. Sharing between ordinary goroutines is included in each query but is not measured by those two overlap metrics. Use `compare`, `top`, and `exclusive` for exact shared and exclusive analysis.
 

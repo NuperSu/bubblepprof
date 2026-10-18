@@ -113,9 +113,9 @@ bubblepprof objects capture.tar --labels tenant=atlas-bikes --limit 20 --format 
 ```
 
 Use sampled allocation hotspots to choose a workload to investigate. Native
-object reports expose genuine allocation samples where the runtime dump
-provides them, separately from current root/reference paths. An unsampled
-object has no inferred allocation origin. These two independently collected
+object reports expose allocation samples where the runtime dump provides them,
+separately from current root/reference paths. An unsampled object has no inferred
+allocation origin. These two independently collected
 profiles are not synchronized and their totals need not match.
 
 For associated standard profiles in the same bundle, enable

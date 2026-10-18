@@ -1,6 +1,6 @@
 # Algorithm: POST /debug/memusage
 
-This document describes the exact algorithm executed on each call to `/debug/memusage`.
+Each call to `/debug/memusage` runs the following algorithm.
 
 ## Overview
 
@@ -20,7 +20,7 @@ Parse the JSON body. Reject requests with:
 - empty label key (`400 empty_label_key`)
 - key or value exceeding configured byte limits (`400 label_*_too_long`)
 
-Validation is purely structural; no heap activity.
+Validation checks request structure without heap activity.
 
 ### Step 2 — GC (optional)
 
@@ -61,7 +61,7 @@ When the layout is known, for each goroutine record in the heap dump:
    - heap dump object contents first (for heap-allocated label strings),
    - process memory reader second (for string literals in read-only program memory).
 
-Label decoding runs before graph construction. Any label-decode failure makes the match set non-authoritative — an undecodable goroutine might also carry the requested labels, so even a partial match count is not returned as a 200 response. Missing label string bytes return `422 string_missing`. Other structural label recovery failures (e.g. `g_object_missing`, `malformed`) return `422 label_recovery_failed`.
+Label decoding runs before graph construction. Any label-decode failure makes the match set non-authoritative: an undecodable goroutine might also carry the requested labels, so even a partial match count is not returned as a 200 response. Missing label string bytes return `422 string_missing`. Other structural label recovery failures (e.g. `g_object_missing`, `malformed`) return `422 label_recovery_failed`.
 
 ### Step 6 — Build the structural object graph
 
@@ -72,7 +72,7 @@ Label decoding runs before graph construction. Any label-decode failure makes th
 - **Goroutine roots**: each goroutine's stack frame pointers, grouped by goroutine.
 - **Global roots**: data segment, BSS segment, finalizer queues — shared across the entire process.
 
-Reachability is **not** computed here. This step is structural only: O(objects + pointers).
+This step builds the graph without computing reachability. Its cost is O(objects + pointers).
 
 ### Step 7 — Select matched goroutines
 
@@ -122,4 +122,4 @@ The endpoint uses a mutex to ensure only one heap dump runs at a time. Concurren
 | Overlap BFS | O(global-reachable + system-reachable) |
 | Size sum | O(reachable objects) |
 
-The dominant cost in practice is the heap dump capture (stop-the-world, disk I/O).
+Heap dump capture usually dominates the cost through its stop-the-world pause and disk I/O.

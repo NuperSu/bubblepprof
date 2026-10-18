@@ -1,7 +1,7 @@
 # Benchmarks
 
-This document describes how `bubblepprof`'s target-side profiling paths are
-measured for the thesis: what is measured, how, and how to reproduce.
+This document explains how to measure `bubblepprof`'s target-side profiling
+paths for the thesis and reproduce the runs.
 
 ## What is measured
 

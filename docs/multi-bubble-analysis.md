@@ -105,10 +105,9 @@ The internal snapshot API exposes `Top`, `Compare`, `Exclusive`, and `Shared`.
 They reuse the graph loaded by phase 1 and retain no selector-result caches.
 Ranking walks each group twice and stores one membership counter per reached
 object, rather than retaining an object set for every group. Work grows with the
-sum of group traversals; this first implementation deliberately uses simple,
-exact graph walks. Shared listings materialize and sort the full intersection
-before limiting output. Use a file capture for repeated CLI invocations to avoid
-recapturing the application.
+sum of group traversals, using exact graph walks. Shared listings materialize
+and sort the full intersection before limiting output. Use a file capture for
+repeated CLI invocations to avoid recapturing the application.
 
 JSON reports include capture identity and metadata/diagnostics alongside
 `result`. Text reports include validation state, unresolved-pointer counts, and

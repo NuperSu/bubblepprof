@@ -101,10 +101,10 @@ fails, and returns a nonzero exit status.
 
 Exclusive and shared partition a selection's reachable set. Global, system, and
 other overlaps can intersect each other. Results for different selectors are
-not additive. These are reference relationships, not object ownership or
-proportional estimates. They are not RSS, allocation rates, or dominator retained
-sizes. Go's dump does not expose every runtime reference; inspect completeness
-diagnostics and unresolved pointers before drawing conclusions.
+not additive. These measurements describe reference relationships. They do not
+establish object ownership or estimate proportional ownership, RSS, allocation
+rates, or dominator retained sizes. Go's dump does not expose every runtime
+reference; inspect completeness diagnostics and unresolved pointers before drawing conclusions.
 
 See [investigation workflows](investigations.md) for four complete scenarios,
 [capture controls](capture-reliability.md) for operational settings, and
