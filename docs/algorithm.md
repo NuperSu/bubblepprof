@@ -74,7 +74,12 @@ Label decoding runs before graph construction. Any label-decode failure makes th
   a stack record can link to a heap record that contributes to reachability.
 - **Global roots**: data segment, BSS segment, finalizer queues — shared across the entire process.
 
-This step builds the graph without computing reachability. Its cost is O(objects + pointers).
+This step builds the graph without computing reachability.
+
+If an unresolved frame pointer lands in a captured frame of the same
+goroutine, the analyzer reports possible incomplete
+[stack-object coverage](limitations.md#stack-objects). The dump omits the
+pointer maps that describe fields in address-taken stack variables.
 
 ### Step 7 — Select matched goroutines
 
@@ -99,6 +104,8 @@ These overlaps are reported separately. They are not subtracted from `reachable_
 ### Step 10 — Sum sizes and return JSON
 
 Iterate the reachable object set, summing `Object.Size` (the shallow size of each heap object as reported by the runtime). Return a `200` JSON response.
+A `warnings` field reports detected stack-object references among the goroutines
+used for the selection and system overlap.
 
 ## Why labels and heap graph come from the same snapshot
 
@@ -119,7 +126,7 @@ The endpoint uses a mutex to ensure only one heap dump runs at a time. Concurren
 | Layout lookup | O(1) |
 | Heap dump capture | O(live heap) — stop-the-world |
 | Label decode | O(goroutines × labels) |
-| Graph build | O(objects + pointers) |
+| Graph build | Sort address ranges and resolve pointer slots using those indexes |
 | BFS from matched roots | O(reachable objects + reachable edges) |
 | Overlap BFS | O(global-reachable + system-reachable) |
 | Size sum | O(reachable objects) |

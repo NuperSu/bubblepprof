@@ -94,7 +94,7 @@ func (s *Snapshot) ExportPprof(ctx context.Context, req Request, opts PprofOptio
 	if err != nil {
 		return nil, err
 	}
-	p := newPprof(pathExportSemantics)
+	p := newPprof(pathExportSemantics, s.metadata.Graph.StackFramePointerTargets > 0)
 	var groups []string
 	if opts.By != "" {
 		groups, err = s.exportGroups(ctx, goroutines, opts.By)

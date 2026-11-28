@@ -14,6 +14,8 @@ type Response struct {
 
 	SystemOverlapObjects int    `json:"system_overlap_objects"`
 	SystemOverlapBytes   uint64 `json:"system_overlap_bytes"`
+
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // ErrorResponse is the failure body for /debug/memusage. HTTP status is

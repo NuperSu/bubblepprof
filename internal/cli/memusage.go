@@ -212,6 +212,9 @@ func writeMemUsageText(w io.Writer, resp *memusage.Response) {
 	fmt.Fprintf(w, "global_overlap_bytes: %d\n", resp.GlobalOverlapBytes)
 	fmt.Fprintf(w, "system_overlap_objects: %d\n", resp.SystemOverlapObjects)
 	fmt.Fprintf(w, "system_overlap_bytes: %d\n", resp.SystemOverlapBytes)
+	for _, warning := range resp.Warnings {
+		fmt.Fprintf(w, "warning: %s\n", warning)
+	}
 }
 
 func writeErrorText(w io.Writer, resp *memusage.ErrorResponse) {

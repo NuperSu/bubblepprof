@@ -221,6 +221,8 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 		}
 		gr := &snap.Goroutines[gi]
 		var roots []RootRef
+		var stackRanges []stackFrameRange
+		stackFramePointerTargets := 0
 		for fi := range gr.Frames {
 			fr := &gr.Frames[fi]
 			var frame *FrameInfo
@@ -239,6 +241,12 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 				targetID, ok := g.FindObjectContaining(ptr)
 				if !ok {
 					a.Stats.UnresolvedGoroutineRoots++
+					if stackRanges == nil {
+						stackRanges = stackFrameRanges(gr.Frames)
+					}
+					if inStackFrame(stackRanges, ptr) {
+						stackFramePointerTargets++
+					}
 					continue
 				}
 				var slot uint64
@@ -255,14 +263,9 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 				})
 			}
 		}
-		// Scheduler-held roots from the goroutine record. The GC scans
-		// gp.sched.ctxt and the gp._defer/_panic chains as goroutine-owned
-		// roots (runtime.scanstack), so heap closures of created-but-not-yet-
-		// scheduled goroutines and heap-allocated defer records belong to
-		// this goroutine's reach, not only to the allgs-based global reach.
-		// Unresolved values are the normal case (_panic records and
-		// deferprocStack defers live on the stack, ctxt is usually nil), so
-		// they are skipped without counting toward UnresolvedGoroutineRoots.
+		// The saved scheduler context can hold a heap closure before the
+		// goroutine runs. The goroutine record also provides the initial
+		// defer and panic addresses. These may point to stack records.
 		deferHeadModeled := false
 		for di, d := range gr.Defers {
 			if di%1024 == 0 {
@@ -318,17 +321,22 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 		}
 
 		a.Goroutines = append(a.Goroutines, GoroutineReachability{
-			GoroutineID:  gr.ID,
-			IsSystem:     gr.IsSystem,
-			IsBackground: gr.IsBackground,
-			Roots:        roots,
+			GoroutineID:              gr.ID,
+			IsSystem:                 gr.IsSystem,
+			IsBackground:             gr.IsBackground,
+			Roots:                    roots,
+			StackFramePointerTargets: stackFramePointerTargets,
 		})
 		if gr.IsSystem {
 			a.Stats.SystemGoroutines++
 		}
 		a.Stats.GoroutineRootPointers += len(roots)
+		a.Stats.StackFramePointerTargets += stackFramePointerTargets
 	}
 	a.Stats.Goroutines = len(a.Goroutines)
+	if a.Stats.StackFramePointerTargets > 0 {
+		a.Warnings = append(a.Warnings, StackObjectCoverageWarning)
+	}
 
 	var globalRoots []RootRef
 	type globalRootKey struct {

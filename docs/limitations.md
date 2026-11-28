@@ -42,7 +42,23 @@ Heap-allocated label strings (e.g., from `strings.Clone("value")`) do not requir
 
 `reachable_bytes` is the **sum of shallow sizes** of heap objects reachable from matched goroutine roots. Each object is counted once. The size is the object's own footprint; it excludes the transitive size of everything it points to.
 
-This is consistent with how `runtime.MemStats` counts objects, but it means that two goroutines sharing a large buffer will each appear to "reach" the full buffer; overlap with global or system roots is reported separately. Sharing between ordinary goroutines is included in each query but is not measured by those two overlap metrics. Use `compare`, `top`, and `exclusive` for exact shared and exclusive analysis.
+Two goroutines sharing a large buffer each reach the full buffer. The endpoint reports overlap with global or system roots separately. Use `compare`, `top`, and `exclusive` to measure sharing between ordinary goroutines and exclusive reachability within the modeled graph.
+
+## Stack objects
+
+The heap dump includes stack frame bytes and pointer slots from the frame's
+argument and local-variable maps. It omits the precise maps that the garbage
+collector uses for address-taken variables allocated on the stack. A heap
+allocation reachable only through such a variable can be missing from the
+modeled graph. This can affect reachable, exclusive, and shared results.
+
+The analyzer counts unresolved pointer slots that point into a captured frame
+of the same goroutine. Snapshot metadata reports the count as
+`StackFramePointerTargets` and adds a warning when the count is positive.
+pprof exports carry the warning in their comments. Query responses include a
+`warnings` field when the analyzer sees such slots in a matching goroutine or
+in a system goroutine used for the overlap calculation. The count describes
+observed slots. The coverage limit still applies at zero.
 
 ## Global and system overlap is not subtracted
 
@@ -80,7 +96,11 @@ The heuristic may misclassify unusual goroutines. Set `IncludeSystemGoroutines: 
 
 The heap dump format defines `iface` (non-empty interface) and `eface` (empty interface) field kinds. `bubblepprof` decodes the data word of each such field as a candidate pointer and lets the graph resolver drop any value that does not map to a known heap object. This is safe because the data word of a live interface in a stopped-world snapshot is always a valid live address when non-nil — static-storage values (e.g., small integers via `convT64`) and stack-allocated boxes will be dropped by the resolver rather than producing false edges.
 
-For current Go runtime versions (1.24+), `fieldKindIface` and `fieldKindEface` are never emitted in practice: the dump writer only emits `fieldKindPtr` from GC bitmaps, and interface data words appear as ordinary pointer slots. Interface data reachability is therefore already complete for supported Go versions; the `InterfaceFieldsDecoded` counters remain zero.
+For current Go runtime versions (1.24+), the dump writer emits
+`fieldKindPtr` from GC bitmaps. The parser reads interface data words from
+those ordinary pointer slots, and the `InterfaceFieldsDecoded` counters
+remain zero. Interface values held in address-taken stack variables are
+subject to the [stack-object coverage limit](#stack-objects).
 
 ## Interior pointer resolution
 

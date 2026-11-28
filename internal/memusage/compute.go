@@ -285,6 +285,7 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 
 	matched := make([]*snapshotgraph.GoroutineReachability, 0)
 	var systemGoroutines []*snapshotgraph.GoroutineReachability
+	var matchedStackTargets, systemStackTargets int
 	knownGIDs := make(map[uint64]struct{}, len(analysis.Goroutines))
 	eligibleGIDs := make(map[uint64]struct{}, len(analysis.Goroutines))
 	for i := range analysis.Goroutines {
@@ -293,6 +294,7 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 		isSystem := gr.IsSystem || gr.IsBackground
 		if isSystem {
 			systemGoroutines = append(systemGoroutines, gr)
+			systemStackTargets += gr.StackFramePointerTargets
 			if !opts.IncludeSystemGoroutines {
 				continue
 			}
@@ -308,6 +310,7 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 			continue
 		}
 		matched = append(matched, gr)
+		matchedStackTargets += gr.StackFramePointerTargets
 	}
 
 	// A label-decode failure on a match-eligible goroutine makes the match
@@ -360,6 +363,9 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 		GlobalOverlapBytes:   globalBytes,
 		SystemOverlapObjects: systemCount,
 		SystemOverlapBytes:   systemBytes,
+	}
+	if matchedStackTargets > 0 || len(union) > 0 && !opts.IncludeSystemGoroutines && systemStackTargets > 0 {
+		resp.Warnings = []string{snapshotgraph.StackObjectCoverageWarning}
 	}
 	return resp, nil
 }

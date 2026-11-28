@@ -122,6 +122,10 @@ type GoroutineReachability struct {
 	IsBackground bool
 	Roots        []RootRef
 	Reachable    map[ObjectID]struct{}
+
+	// StackFramePointerTargets counts unresolved frame slots whose values point
+	// into this goroutine's captured stack frames.
+	StackFramePointerTargets int
 }
 
 // GlobalReachability is the reachability set rooted at process-wide
@@ -182,6 +186,7 @@ type Stats struct {
 	UnresolvedGoroutineRoots int
 	UnresolvedGlobalRoots    int
 	UnresolvedFinalizerRoots int
+	StackFramePointerTargets int
 
 	Goroutines            int
 	SystemGoroutines      int
