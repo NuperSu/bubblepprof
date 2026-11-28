@@ -1,39 +1,80 @@
 package snapshotgraph
 
+import "context"
+
 // ReachableFrom walks the graph iteratively starting from each root and
 // returns the set of object IDs reachable from any of them. It handles
 // cycles, self-edges, and shared objects. Invalid object IDs in roots
 // or in Children edges are skipped rather than panicking.
 func ReachableFrom(g *Graph, roots []RootRef) map[ObjectID]struct{} {
-	reachable := make(map[ObjectID]struct{}, len(roots))
-	if g == nil || len(roots) == 0 {
-		return reachable
+	reachable, _ := ReachableFromContext(context.Background(), g, roots)
+	return reachable
+}
+
+// ReachableFromContext walks from the union of the supplied root sets.
+// Cancellation returns an error without a partial set.
+func ReachableFromContext(ctx context.Context, g *Graph, rootSets ...[]RootRef) (map[ObjectID]struct{}, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if g == nil {
+		return map[ObjectID]struct{}{}, nil
+	}
+	const checkEvery = 1024
+	rootHint := 0
+	for i, roots := range rootSets {
+		if i%checkEvery == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		rootHint += min(len(roots), len(g.Objects)-rootHint)
 	}
 
-	queue := make([]ObjectID, 0, len(roots))
-	for _, r := range roots {
-		if !g.validID(r.ObjectID) {
-			continue
+	reachable := make(map[ObjectID]struct{}, rootHint)
+	queue := make([]ObjectID, 0, rootHint)
+	add := func(id ObjectID) {
+		if g.validID(id) {
+			if _, ok := reachable[id]; !ok {
+				reachable[id] = struct{}{}
+				queue = append(queue, id)
+			}
 		}
-		if _, ok := reachable[r.ObjectID]; ok {
-			continue
+	}
+
+	for i, roots := range rootSets {
+		if i%checkEvery == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 		}
-		reachable[r.ObjectID] = struct{}{}
-		queue = append(queue, r.ObjectID)
+		for j, r := range roots {
+			if j%checkEvery == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
+			add(r.ObjectID)
+		}
 	}
 
 	for head := 0; head < len(queue); head++ {
-		obj := &g.Objects[queue[head]]
-		for _, child := range obj.Children {
-			if !g.validID(child) {
-				continue
+		if head%checkEvery == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
 			}
-			if _, ok := reachable[child]; ok {
-				continue
+		}
+		for i, child := range g.Objects[queue[head]].Children {
+			if i > 0 && i%checkEvery == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
 			}
-			reachable[child] = struct{}{}
-			queue = append(queue, child)
+			add(child)
 		}
 	}
-	return reachable
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return reachable, nil
 }

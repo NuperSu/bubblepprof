@@ -1,12 +1,15 @@
 package memusage
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/NuperSu/bubblepprof/internal/heaplabels"
 	"github.com/NuperSu/bubblepprof/internal/heapsnapshot"
 	"github.com/NuperSu/bubblepprof/internal/snapshotgraph"
 )
+
+const queryCheckBatch = 1024
 
 // LabelsMatch reports whether the goroutine's recovered labels (have)
 // contain every key/value pair in the selector (want). Extra labels on
@@ -22,49 +25,73 @@ func LabelsMatch(have, want map[string]string) bool {
 }
 
 // reachableFromGoroutines walks the graph once from the union of the
-// supplied goroutines' Roots and returns the unioned reachable object
-// set. This is the single-BFS replacement for "BFS each goroutine then
-// union the results": same answer, paid for once.
+// supplied goroutines' Roots and returns the reachable object set.
 func reachableFromGoroutines(g *snapshotgraph.Graph, goroutines []*snapshotgraph.GoroutineReachability) map[snapshotgraph.ObjectID]struct{} {
+	reachable, _ := reachableFromGoroutinesContext(context.Background(), g, goroutines)
+	return reachable
+}
+
+func reachableFromGoroutinesContext(ctx context.Context, g *snapshotgraph.Graph, goroutines []*snapshotgraph.GoroutineReachability) (objectSet, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if g == nil || len(goroutines) == 0 {
-		return map[snapshotgraph.ObjectID]struct{}{}
+		return objectSet{}, nil
 	}
-	rootCount := 0
-	for _, gr := range goroutines {
-		rootCount += len(gr.Roots)
+	rootSets := make([][]snapshotgraph.RootRef, 0, len(goroutines))
+	for i, gr := range goroutines {
+		if i%queryCheckBatch == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		rootSets = append(rootSets, gr.Roots)
 	}
-	if rootCount == 0 {
-		return map[snapshotgraph.ObjectID]struct{}{}
-	}
-	roots := make([]snapshotgraph.RootRef, 0, rootCount)
-	for _, gr := range goroutines {
-		roots = append(roots, gr.Roots...)
-	}
-	return snapshotgraph.ReachableFrom(g, roots)
+	return snapshotgraph.ReachableFromContext(ctx, g, rootSets...)
 }
 
 // ObjectSetBytes sums the shallow size of the objects in set, skipping
 // IDs that are out of range (defensive; a normal Build never produces
 // such IDs).
 func ObjectSetBytes(g *snapshotgraph.Graph, set map[snapshotgraph.ObjectID]struct{}) uint64 {
+	bytes, _ := objectSetBytesContext(context.Background(), g, set)
+	return bytes
+}
+
+func objectSetBytesContext(ctx context.Context, g *snapshotgraph.Graph, set objectSet) (uint64, error) {
 	if g == nil {
-		return 0
+		return 0, ctx.Err()
 	}
 	n := uint64(len(g.Objects))
 	var bytes uint64
+	checked := 0
 	for id := range set {
+		if checked%queryCheckBatch == 0 {
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
+		}
+		checked++
 		if uint64(id) < n {
 			bytes += g.Objects[id].Size
 		}
 	}
-	return bytes
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return bytes, nil
 }
 
 // IntersectCountBytes returns the size of a∩b and the sum of shallow
 // sizes of objects in that intersection.
 func IntersectCountBytes(g *snapshotgraph.Graph, a, b map[snapshotgraph.ObjectID]struct{}) (int, uint64) {
+	count, bytes, _ := intersectCountBytesContext(context.Background(), g, a, b)
+	return count, bytes
+}
+
+func intersectCountBytesContext(ctx context.Context, g *snapshotgraph.Graph, a, b objectSet) (int, uint64, error) {
 	if g == nil || len(a) == 0 || len(b) == 0 {
-		return 0, 0
+		return 0, 0, ctx.Err()
 	}
 	if len(b) < len(a) {
 		a, b = b, a
@@ -74,7 +101,14 @@ func IntersectCountBytes(g *snapshotgraph.Graph, a, b map[snapshotgraph.ObjectID
 		count int
 		bytes uint64
 	)
+	checked := 0
 	for id := range a {
+		if checked%queryCheckBatch == 0 {
+			if err := ctx.Err(); err != nil {
+				return 0, 0, err
+			}
+		}
+		checked++
 		if _, ok := b[id]; !ok {
 			continue
 		}
@@ -83,7 +117,10 @@ func IntersectCountBytes(g *snapshotgraph.Graph, a, b map[snapshotgraph.ObjectID
 			bytes += g.Objects[id].Size
 		}
 	}
-	return count, bytes
+	if err := ctx.Err(); err != nil {
+		return 0, 0, err
+	}
+	return count, bytes, nil
 }
 
 // Diagnostics summarizes label-recovery state needed by ComputeFromAnalysis
@@ -260,14 +297,17 @@ func ComputeFromAnalysis(
 	diag Diagnostics,
 	opts Options,
 ) (*Response, error) {
-	return computeFromAnalysis(req, analysis, labelsByGID, diag, opts, nil, nil)
+	return computeFromAnalysis(context.Background(), req, analysis, labelsByGID, diag, opts, nil, nil)
 }
 
 type invariantReach struct {
 	global, system map[snapshotgraph.ObjectID]struct{}
 }
 
-func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsByGID map[uint64]map[string]string, diag Diagnostics, opts Options, cache *invariantReach, candidates map[uint64]struct{}) (*Response, error) {
+func computeFromAnalysis(ctx context.Context, req Request, analysis *snapshotgraph.Analysis, labelsByGID map[uint64]map[string]string, diag Diagnostics, opts Options, cache *invariantReach, candidates map[uint64]struct{}) (*Response, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if verr := ValidateRequest(&req, opts); verr != nil {
 		return nil, verr
 	}
@@ -289,6 +329,11 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 	knownGIDs := make(map[uint64]struct{}, len(analysis.Goroutines))
 	eligibleGIDs := make(map[uint64]struct{}, len(analysis.Goroutines))
 	for i := range analysis.Goroutines {
+		if i%queryCheckBatch == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		gr := &analysis.Goroutines[i]
 		knownGIDs[gr.GoroutineID] = struct{}{}
 		isSystem := gr.IsSystem || gr.IsBackground
@@ -324,7 +369,10 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 		return nil, err
 	}
 
-	union := reachableFromGoroutines(g, matched)
+	union, err := reachableFromGoroutinesContext(ctx, g, matched)
+	if err != nil {
+		return nil, err
+	}
 
 	// Skip the overlap traversals when nothing matched. They would
 	// intersect with an empty set and return zero anyway, and globals
@@ -334,7 +382,10 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 		if cache != nil && cache.global != nil {
 			globalReach = cache.global
 		} else {
-			globalReach = snapshotgraph.ReachableFrom(g, analysis.Globals.Roots)
+			globalReach, err = snapshotgraph.ReachableFromContext(ctx, g, analysis.Globals.Roots)
+			if err != nil {
+				return nil, err
+			}
 			if cache != nil {
 				cache.global = globalReach
 			}
@@ -343,7 +394,10 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 			if cache != nil && cache.system != nil {
 				systemReach = cache.system
 			} else {
-				systemReach = reachableFromGoroutines(g, systemGoroutines)
+				systemReach, err = reachableFromGoroutinesContext(ctx, g, systemGoroutines)
+				if err != nil {
+					return nil, err
+				}
 				if cache != nil {
 					cache.system = systemReach
 				}
@@ -351,14 +405,24 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 		}
 	}
 
-	globalCount, globalBytes := IntersectCountBytes(g, union, globalReach)
-	systemCount, systemBytes := IntersectCountBytes(g, union, systemReach)
+	globalCount, globalBytes, err := intersectCountBytesContext(ctx, g, union, globalReach)
+	if err != nil {
+		return nil, err
+	}
+	systemCount, systemBytes, err := intersectCountBytesContext(ctx, g, union, systemReach)
+	if err != nil {
+		return nil, err
+	}
+	reachableBytes, err := objectSetBytesContext(ctx, g, union)
+	if err != nil {
+		return nil, err
+	}
 
 	resp := &Response{
 		Labels:               copyLabels(req.Labels),
 		MatchedGoroutines:    len(matched),
 		ReachableObjects:     len(union),
-		ReachableBytes:       ObjectSetBytes(g, union),
+		ReachableBytes:       reachableBytes,
 		GlobalOverlapObjects: globalCount,
 		GlobalOverlapBytes:   globalBytes,
 		SystemOverlapObjects: systemCount,
@@ -366,6 +430,9 @@ func computeFromAnalysis(req Request, analysis *snapshotgraph.Analysis, labelsBy
 	}
 	if matchedStackTargets > 0 || len(union) > 0 && !opts.IncludeSystemGoroutines && systemStackTargets > 0 {
 		resp.Warnings = []string{snapshotgraph.StackObjectCoverageWarning}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return resp, nil
 }

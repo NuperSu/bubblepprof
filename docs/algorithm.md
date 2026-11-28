@@ -91,15 +91,21 @@ If no goroutines match, the endpoint returns a successful `200` response with `m
 
 ### Step 8 — Single BFS from the union of matched roots
 
-`snapshotgraph.ReachableFrom` performs one breadth-first search starting from the union of all matched goroutines' root sets. This is equivalent to computing the transitive closure of "any object reachable from any matched goroutine" in a single pass.
+`snapshotgraph.ReachableFromContext` performs one breadth-first search
+starting from the union of all matched goroutines' root sets. The walk
+checks the request context while reading roots and following edges.
 
 Cost: O(reachable objects + reachable edges), bounded by the subgraph reachable from the selected goroutines, not the total process heap.
 
 ### Step 9 — Compute global and system overlap
 
-If there are global roots, `snapshotgraph.ReachableFrom` runs a second time from the global root set. The intersection with the goroutine-reachable set yields `global_overlap_*`.
+If there are global roots, the analyzer walks from the global root set. Its
+intersection with the goroutine-reachable set yields `global_overlap_*`.
 
 If system goroutines are excluded (the default), a third BFS runs from system goroutine roots to compute `system_overlap_*`.
+
+Both overlap walks and the total calculations check for cancellation. A
+reusable snapshot caches only completed global and system reachable sets.
 
 These overlaps are reported separately. They are not subtracted from `reachable_bytes` because the endpoint reports reachability from the selected goroutines as a fact, not an exclusive attribution.
 

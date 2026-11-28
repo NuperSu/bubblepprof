@@ -2,11 +2,59 @@ package memusage
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/NuperSu/bubblepprof/internal/snapshotgraph"
 )
+
+func TestSnapshotQueryCancellationDoesNotCachePartialReachability(t *testing.T) {
+	for _, overlap := range []string{"global", "system"} {
+		t.Run(overlap, func(t *testing.T) {
+			// Most of the work is processing one object's edges. Even a walk
+			// that checks between objects must be able to stop here.
+			graph := &snapshotgraph.Graph{Objects: []snapshotgraph.Object{
+				{ID: 0, Size: 7},
+				{ID: 1, Size: 9, Children: make([]snapshotgraph.ObjectID, 96*queryCheckBatch)},
+			}}
+			globalID, systemID := snapshotgraph.ObjectID(1), snapshotgraph.ObjectID(0)
+			if overlap == "system" {
+				globalID, systemID = systemID, globalID
+			}
+			a := &snapshotgraph.Analysis{
+				Graph: graph,
+				Goroutines: []snapshotgraph.GoroutineReachability{
+					{GoroutineID: 1, Roots: []snapshotgraph.RootRef{{ObjectID: 0}}},
+					{GoroutineID: 2, IsSystem: true, Roots: []snapshotgraph.RootRef{{ObjectID: systemID}}},
+				},
+				Globals: snapshotgraph.GlobalReachability{Roots: []snapshotgraph.RootRef{{ObjectID: globalID}}},
+			}
+			s := newSnapshot(a, map[uint64]map[string]string{1: {"tenant": "a"}}, Diagnostics{}, Options{})
+			defer s.Close()
+			req := Request{Labels: map[string]string{"tenant": "a"}}
+			ctx := &nthCallContext{Context: t.Context(), failAt: 64}
+
+			if resp, err := s.Query(ctx, req); resp != nil || !errors.Is(err, context.Canceled) {
+				t.Fatalf("canceled query = (%+v, %v), want (nil, context.Canceled)", resp, err)
+			}
+			if s.cache.system != nil || overlap == "global" && s.cache.global != nil {
+				t.Fatalf("canceled traversal published a partial result: %+v", s.cache)
+			}
+			if overlap == "system" && !reflect.DeepEqual(s.cache.global, objectSet{0: {}}) {
+				t.Fatalf("completed global traversal was lost: %+v", s.cache)
+			}
+
+			resp, err := s.Query(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.ReachableBytes != 7 || resp.GlobalOverlapBytes != 7 || resp.SystemOverlapBytes != 7 {
+				t.Fatalf("query after cancellation returned incorrect overlap: %+v", resp)
+			}
+		})
+	}
+}
 
 func TestSnapshotRepeatedQueries(t *testing.T) {
 	g := &snapshotgraph.Graph{Objects: []snapshotgraph.Object{

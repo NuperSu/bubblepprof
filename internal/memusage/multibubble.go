@@ -130,36 +130,8 @@ func (s *Snapshot) selected(req Request) ([]snapshotgraph.RootRef, map[uint64]st
 	return roots, ids, nil
 }
 
-// walk is iterative, tolerates malformed IDs, and checks cancellation during
-// traversal. No selector-specific sets are retained by the session.
 func (s *Snapshot) walk(ctx context.Context, roots []snapshotgraph.RootRef) (objectSet, error) {
-	g := s.analysis.Graph
-	seen := objectSet{}
-	queue := []snapshotgraph.ObjectID{}
-	add := func(id snapshotgraph.ObjectID) {
-		if uint64(id) >= uint64(len(g.Objects)) {
-			return
-		}
-		if _, ok := seen[id]; !ok {
-			seen[id] = struct{}{}
-			queue = append(queue, id)
-		}
-	}
-	for _, r := range roots {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		add(r.ObjectID)
-	}
-	for head := 0; head < len(queue); head++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		for _, id := range g.Objects[queue[head]].Children {
-			add(id)
-		}
-	}
-	return seen, ctx.Err()
+	return snapshotgraph.ReachableFromContext(ctx, s.analysis.Graph, roots)
 }
 
 func (s *Snapshot) measure(set objectSet) (Measure, error) {

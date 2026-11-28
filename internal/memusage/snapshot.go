@@ -103,6 +103,9 @@ func newSnapshot(a *snapshotgraph.Analysis, labels map[uint64]map[string]string,
 }
 
 func (s *Snapshot) Query(ctx context.Context, req Request) (*Response, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -116,7 +119,12 @@ func (s *Snapshot) Query(ctx context.Context, req Request) (*Response, error) {
 	for k, v := range req.Labels {
 		ids := s.index[k][v]
 		next := map[uint64]struct{}{}
-		for _, id := range ids {
+		for i, id := range ids {
+			if i%queryCheckBatch == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
 			if _, ok := candidates[id]; first || ok {
 				next[id] = struct{}{}
 			}
@@ -127,14 +135,7 @@ func (s *Snapshot) Query(ctx context.Context, req Request) (*Response, error) {
 	if first {
 		candidates = nil
 	}
-	resp, err := computeFromAnalysis(req, s.analysis, s.labels, s.diag, s.opts, &s.cache, candidates)
-	if err != nil {
-		return nil, err
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return resp, nil
+	return computeFromAnalysis(ctx, req, s.analysis, s.labels, s.diag, s.opts, &s.cache, candidates)
 }
 
 // LabelKeys and LabelValues return sorted copies. GoroutineIDs selects an exact

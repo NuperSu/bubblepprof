@@ -63,9 +63,9 @@ The CLI rejects it. Neither a cooldown nor a limit guarantees a maximum pause.
 All goroutines stop during the runtime dump. Pause duration depends on heap
 contents, size, output performance, and GC settings. Parsing and graph traversal
 remain outside the target in external mode. Cancellation is checked between
-capture stages and inside analysis record/payload and graph-building loops;
-it does not interrupt `WriteHeapDump`, a blocked arbitrary reader, or a sort
-already in progress.
+capture stages and during heap parsing, graph construction, and query
+traversal and totals. `WriteHeapDump`, blocked readers, and sorts already in
+progress can only be checked for cancellation when they return.
 
 ## Validated downloads
 
