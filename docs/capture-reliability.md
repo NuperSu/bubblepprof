@@ -77,8 +77,13 @@ bubblepprof fetch http://127.0.0.1:6060 -o capture.tar \
 `--max-bytes 0` is unlimited. Fetch stages into a private file, enforces the
 optional byte limit, and checks tar headers and complete end markers, required
 members, bundle version, heap signature, segment indexes and lengths, and
-transport errors. It replaces the destination only after validation succeeds.
-`-o -` also validates before writing bytes to stdout, using a temporary spool.
+transport errors. With no `-o` option, it saves to
+`bubblepprof-<host>-<unixtime>.tar`. If that path already exists, it selects a
+numbered name without replacing the existing file. On filesystems without
+hard-link support, it copies to an exclusively created destination and removes
+that file if the copy fails. An explicit `-o` destination
+is replaced only after validation succeeds. `-o -` also validates before
+writing bytes to stdout, using a temporary spool.
 Invalid downloads preserve existing destination content and remove the spool.
 Validation streams payloads without loading the capture into memory or creating
 a second extracted heap copy. It checks transport structure; full heap record

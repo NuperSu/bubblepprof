@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -20,6 +21,65 @@ func validDownloadBundle(t *testing.T) []byte {
 	}
 	return out.Bytes()
 }
+
+func TestPublishDownloadCollisionAndConcurrency(t *testing.T) {
+	dir := t.TempDir()
+	staged := filepath.Join(dir, ".staged")
+	if err := os.WriteFile(staged, []byte("validated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, defaultFetchName("127.0.0.1", 123))
+	if err := os.WriteFile(name, []byte("prior capture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	const writers = 8
+	var wg sync.WaitGroup
+	paths := make(chan string, writers)
+	errs := make(chan error, writers)
+	for range writers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			path, err := publishDownload(staged, name)
+			if err != nil {
+				errs <- err
+				return
+			}
+			paths <- path
+		}()
+	}
+	wg.Wait()
+	close(paths)
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for path := range paths {
+		if seen[path] {
+			t.Fatalf("duplicate published path %q", path)
+		}
+		seen[path] = true
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != "validated" {
+			t.Fatalf("path=%q data=%q err=%v", path, data, err)
+		}
+	}
+	if len(seen) != writers {
+		t.Fatalf("published %d paths, want %d", len(seen), writers)
+	}
+	data, err := os.ReadFile(name)
+	if err != nil || string(data) != "prior capture" {
+		t.Fatalf("prior destination changed: data=%q err=%v", data, err)
+	}
+}
+
+func TestDefaultFetchNameSanitizesHost(t *testing.T) {
+	if got, want := defaultFetchName("fe80::1%eth0", 123), "bubblepprof-fe80__1_eth0-123.tar"; got != want {
+		t.Fatalf("name=%q want %q", got, want)
+	}
+}
+
 func TestDownloadValidationAndSizeLimit(t *testing.T) {
 	valid := validDownloadBundle(t)
 	for _, tc := range []struct {

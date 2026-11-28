@@ -48,8 +48,9 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 	defer body.Close()
 
 	name := *out
-	if name == "" {
-		name = fmt.Sprintf("bubblepprof-%s-%d.tar", host, time.Now().Unix())
+	automatic := name == ""
+	if automatic {
+		name = defaultFetchName(host, time.Now().Unix())
 	}
 	dir := ""
 	if name != "-" {
@@ -72,7 +73,14 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, err)
 			return exitFailure
 		}
-		if err := os.Rename(staged.Name(), name); err != nil {
+		if automatic {
+			published, err := publishDownload(staged.Name(), name)
+			if err != nil {
+				fmt.Fprintln(stderr, err)
+				return exitFailure
+			}
+			name = published
+		} else if err := os.Rename(staged.Name(), name); err != nil {
 			fmt.Fprintln(stderr, err)
 			return exitFailure
 		}
@@ -80,6 +88,68 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 	}
 
 	return exitOK
+}
+
+func defaultFetchName(host string, unixTime int64) string {
+	var safe strings.Builder
+	for _, r := range host {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_' {
+			safe.WriteRune(r)
+		} else {
+			safe.WriteByte('_')
+		}
+	}
+	if safe.Len() == 0 {
+		safe.WriteString("host")
+	}
+	return fmt.Sprintf("bubblepprof-%s-%d.tar", safe.String(), unixTime)
+}
+
+// publishDownload publishes a validated spool without replacing an existing
+// automatic destination. A hard link is an atomic create-if-absent operation
+// on the same filesystem. The exclusive-copy fallback supports filesystems
+// that do not provide hard links.
+func publishDownload(staged, name string) (string, error) {
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	for i := 0; ; i++ {
+		candidate := name
+		if i > 0 {
+			candidate = fmt.Sprintf("%s-%d%s", base, i, ext)
+		}
+		err := os.Link(staged, candidate)
+		if err == nil {
+			return candidate, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			if err := copyExclusive(staged, candidate); err == nil {
+				return candidate, nil
+			} else if errors.Is(err, os.ErrExist) {
+				continue
+			} else {
+				return "", err
+			}
+		}
+	}
+}
+
+func copyExclusive(staged, candidate string) error {
+	src, err := os.Open(staged)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(candidate, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(dst, src)
+	closeErr := dst.Close()
+	if err := errors.Join(copyErr, closeErr); err != nil {
+		os.Remove(candidate)
+		return err
+	}
+	return nil
 }
 
 // saveDownload replaces the destination only after a complete, private download.
