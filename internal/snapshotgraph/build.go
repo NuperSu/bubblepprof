@@ -263,14 +263,6 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 		// Unresolved values are the normal case (_panic records and
 		// deferprocStack defers live on the stack, ctxt is usually nil), so
 		// they are skipped without counting toward UnresolvedGoroutineRoots.
-		for _, sched := range [...]struct {
-			ptr  uint64
-			kind string
-		}{
-			{gr.Context, "sched.ctxt"},
-			{gr.Defer, "defer"},
-			{gr.Panic, "panic"},
-		} {
 		deferHeadModeled := false
 		for di, d := range gr.Defers {
 			if di%1024 == 0 {
@@ -283,6 +275,14 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 				break
 			}
 		}
+		for _, sched := range [...]struct {
+			ptr  uint64
+			kind string
+		}{
+			{gr.Context, "sched.ctxt"},
+			{gr.Defer, "defer"},
+			{gr.Panic, "panic"},
+		} {
 			if sched.ptr == 0 || (sched.kind == "defer" && deferHeadModeled) {
 				continue
 			}
@@ -296,14 +296,6 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 				Kind:     sched.kind,
 			})
 		}
-		a.Goroutines = append(a.Goroutines, GoroutineReachability{
-			GoroutineID:  gr.ID,
-			IsSystem:     gr.IsSystem,
-			IsBackground: gr.IsBackground,
-			Roots:        roots,
-		})
-		if gr.IsSystem {
-			a.Stats.SystemGoroutines++
 		// The dump enumerates every defer in the chain, including stack
 		// records between heap records. Root each heap record and closure
 		// directly so a stack record cannot interrupt heap reachability.
@@ -325,6 +317,14 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 			}
 		}
 
+		a.Goroutines = append(a.Goroutines, GoroutineReachability{
+			GoroutineID:  gr.ID,
+			IsSystem:     gr.IsSystem,
+			IsBackground: gr.IsBackground,
+			Roots:        roots,
+		})
+		if gr.IsSystem {
+			a.Stats.SystemGoroutines++
 		}
 		a.Stats.GoroutineRootPointers += len(roots)
 	}
