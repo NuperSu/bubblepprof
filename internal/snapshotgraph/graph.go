@@ -148,7 +148,7 @@ type Analysis struct {
 	Stats    Stats
 }
 
-// Stats aggregates counters across the analysis.
+// StructuralStats contains the counters available after graph construction.
 //
 // Pointer accounting (object pointer slots):
 //
@@ -173,7 +173,7 @@ type Analysis struct {
 // Root accounting tracks unresolved root pointers separately by source
 // category so it is clear whether missing reachability is due to objects,
 // goroutine stacks, globals, or finalizers.
-type Stats struct {
+type StructuralStats struct {
 	Objects                int
 	ObjectBytes            uint64
 	Edges                  int
@@ -192,7 +192,11 @@ type Stats struct {
 	SystemGoroutines      int
 	GoroutineRootPointers int
 	GlobalRoots           int
+}
 
+// Stats also tracks whole-process counters populated by ComputeReachability.
+type Stats struct {
+	StructuralStats
 	GoroutineReachableObjects int
 	GlobalReachableObjects    int
 	UnreachableObjects        int

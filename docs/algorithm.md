@@ -74,7 +74,9 @@ Label decoding runs before graph construction. Any label-decode failure makes th
   a stack record can link to a heap record that contributes to reachability.
 - **Global roots**: data segment, BSS segment, finalizer queues — shared across the entire process.
 
-This step builds the graph without computing reachability.
+This step builds the graph without computing reachability. Snapshot metadata
+reports structural counts such as heap objects, edges, and roots. Reachability
+counts appear in the results of queries that compute them.
 
 If an unresolved frame pointer lands in a captured frame of the same
 goroutine, the analyzer reports possible incomplete
