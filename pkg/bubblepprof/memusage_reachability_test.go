@@ -145,8 +145,8 @@ func TestMemUsageHandler_ReachabilityThroughRuntimeDataStructures(t *testing.T) 
 	// deferprocStack, so the runtime heap-allocates the _defer record and
 	// links it from gp._defer. Once the loop-scoped payload local is dead,
 	// the deferred closure (and the payload it captures) is reachable only
-	// through the goroutine record's defer pointer — the graph builder must
-	// root gp._defer per goroutine for this memory to count.
+	// through the defer chain. The graph builder roots the enumerated defer
+	// records per goroutine, including heap records after a stack record.
 	startReachabilityWorker(t, "heap-defer", stop, deferHoldPayload)
 
 	// Interface value: payload held as any inside a heap-resident struct.
@@ -203,6 +203,16 @@ func TestMemUsageHandler_ReachabilityThroughRuntimeDataStructures(t *testing.T) 
 			assertReachableAtLeast(t, srv.URL, c.label, c.minBytes, c.minGlobalBytes)
 		})
 	}
+	t.Run("heap-defer-offline", func(t *testing.T) {
+		b := captureBundle(t)
+		resp, err := analyzeOpenedBundle(t, b, map[string]string{"case": "heap-defer"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.MatchedGoroutines != 1 || resp.ReachableBytes < reachabilityMinBytes {
+			t.Fatalf("offline defer reachability: %+v", resp)
+		}
+	})
 }
 
 // deferLoopTrips is read through a package variable so the compiler cannot
@@ -214,8 +224,9 @@ var deferLoopTrips = 1
 // captures a ≥2 MiB payload. The defer sits in a loop so the compiler must
 // use deferproc with a heap _defer record (deferprocStack and open-coded
 // defers are unavailable for loop defers). At the park point both payload
-// and the closure are loop-scoped and dead in the stack liveness bitmap, so
-// gp._defer is the only path keeping the payload reachable.
+// and the closure are loop-scoped and dead in the stack liveness bitmap.
+// The heap defer records are the only path keeping the payload reachable.
+// A subsequently registered stack defer makes the chain head a stack address.
 //
 // The park MUST be time.Sleep, not <-stop: a channel receive leaves a sudog
 // pointer in the runtime.chanrecv frame, and sudog.g reaches the g object,
@@ -233,6 +244,7 @@ func deferHoldPayload(ready chan<- struct{}, _ <-chan struct{}) {
 		payload := &reachabilityPayload{Pad: make([]byte, reachabilityPayloadSize)}
 		defer func() { runtime.KeepAlive(payload) }()
 	}
+	defer runtime.KeepAlive(ready)
 	close(ready)
 	time.Sleep(time.Hour)
 }

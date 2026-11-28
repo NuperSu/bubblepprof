@@ -271,7 +271,19 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 			{gr.Defer, "defer"},
 			{gr.Panic, "panic"},
 		} {
-			if sched.ptr == 0 {
+		deferHeadModeled := false
+		for di, d := range gr.Defers {
+			if di%1024 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
+			if d.Addr == gr.Defer {
+				deferHeadModeled = true
+				break
+			}
+		}
+			if sched.ptr == 0 || (sched.kind == "defer" && deferHeadModeled) {
 				continue
 			}
 			targetID, ok := g.FindObjectContaining(sched.ptr)
@@ -292,6 +304,27 @@ func BuildContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, opts Opt
 		})
 		if gr.IsSystem {
 			a.Stats.SystemGoroutines++
+		// The dump enumerates every defer in the chain, including stack
+		// records between heap records. Root each heap record and closure
+		// directly so a stack record cannot interrupt heap reachability.
+		for di, d := range gr.Defers {
+			if di%1024 == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+			}
+			for _, ptr := range [...]uint64{d.Addr, d.Func} {
+				if targetID, ok := g.FindObjectContaining(ptr); ok && ptr != 0 {
+					roots = append(roots, RootRef{
+						ObjectID: targetID,
+						Ptr:      ptr,
+						Kind:     "defer",
+						Detail:   fmt.Sprintf("defer record 0x%x", d.Addr),
+					})
+				}
+			}
+		}
+
 		}
 		a.Stats.GoroutineRootPointers += len(roots)
 	}

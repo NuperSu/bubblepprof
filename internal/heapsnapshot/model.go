@@ -123,6 +123,14 @@ type Goroutine struct {
 	Panic        uint64
 
 	Frames []StackFrame
+	Defers []Defer
+}
+
+// Defer is one runtime defer record, including records allocated on the stack.
+type Defer struct {
+	Addr uint64
+	Func uint64
+	Link uint64
 }
 
 // StackFrame is one frame within a goroutine's stack.

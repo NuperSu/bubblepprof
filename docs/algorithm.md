@@ -69,7 +69,9 @@ Label decoding runs before graph construction. Any label-decode failure makes th
 
 - **Nodes**: one per heap object, indexed by `ObjectID`.
 - **Edges**: pointer fields within objects pointing to other objects (interior pointers resolved to the owning object).
-- **Goroutine roots**: each goroutine's stack frame pointers, grouped by goroutine.
+- **Goroutine roots**: pointers from each goroutine's stack frames, scheduler
+  context, and defer records. The dump enumerates stack and heap defers, so
+  a stack record can link to a heap record that contributes to reachability.
 - **Global roots**: data segment, BSS segment, finalizer queues — shared across the entire process.
 
 This step builds the graph without computing reachability. Its cost is O(objects + pointers).

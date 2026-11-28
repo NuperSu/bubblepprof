@@ -800,13 +800,26 @@ func (p *parser) parseStackFrame() error {
 }
 
 func (p *parser) parseDefer() error {
-	// d, gp, sp, pc, fn, fn.fn (entry pc), link.
-	for _, field := range []string{"d", "gp", "sp", "pc", "fn", "fn_pc", "link"} {
-		if _, err := p.r.Uvarint(); err != nil {
-			return fmt.Errorf("%s: %w", field, err)
+	var d heapsnapshot.Defer
+	var gp, sp, pc, fnPC uint64
+	for _, field := range []struct {
+		name  string
+		value *uint64
+	}{
+		{"d", &d.Addr}, {"gp", &gp}, {"sp", &sp}, {"pc", &pc},
+		{"fn", &d.Func}, {"fn_pc", &fnPC}, {"link", &d.Link},
+	} {
+		value, err := p.r.Uvarint()
+		if err != nil {
+			return fmt.Errorf("%s: %w", field.name, err)
 		}
+		*field.value = value
 	}
 	p.snap.Stats.DeferCount++
+	if p.curG == nil || p.curG.Addr != gp {
+		return p.warn("defer record at 0x%x has no matching enclosing goroutine 0x%x; dropped", d.Addr, gp)
+	}
+	p.curG.Defers = append(p.curG.Defers, d)
 	return nil
 }
 

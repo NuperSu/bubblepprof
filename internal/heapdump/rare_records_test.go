@@ -2,6 +2,7 @@ package heapdump
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 )
 
@@ -95,10 +96,10 @@ func TestParseMemStats(t *testing.T) {
 	}
 }
 
-// Defer records carry seven uvarint fields. Parser discards the values
-// (they are not yet modeled) but must count them and not fail.
+// Defer records preserve the record address, closure, and chain link.
 func TestParseDefer(t *testing.T) {
 	buf := newSyntheticBuffer()
+	writeMinimalGoroutine(buf, 0x101, 1)
 
 	writeUvarint(buf, tagDefer)
 	for i := 0; i < 7; i++ {
@@ -113,6 +114,13 @@ func TestParseDefer(t *testing.T) {
 	}
 	if snap.Stats.DeferCount != 1 {
 		t.Fatalf("DeferCount = %d", snap.Stats.DeferCount)
+	}
+	if len(snap.Goroutines[0].Defers) != 1 {
+		t.Fatalf("Defers = %+v", snap.Goroutines[0].Defers)
+	}
+	d := snap.Goroutines[0].Defers[0]
+	if d.Addr != 0x100 || d.Func != 0x104 || d.Link != 0x106 {
+		t.Fatalf("defer = %+v", d)
 	}
 }
 
@@ -299,5 +307,31 @@ func TestParseDeferTruncatedErrors(t *testing.T) {
 	_, err := Parse(buf, Options{})
 	if err == nil {
 		t.Fatal("expected error on truncated defer record")
+	}
+}
+
+func TestParseDeferAssociation(t *testing.T) {
+	for _, enclosing := range []uint64{0, 0x999} {
+		t.Run(fmt.Sprint(enclosing), func(t *testing.T) {
+			buf := newSyntheticBuffer()
+			if enclosing != 0 {
+				writeMinimalGoroutine(buf, enclosing, 1)
+			}
+			writeUvarint(buf, tagDefer)
+			for _, v := range []uint64{0x100, 0x101, 0, 0, 0x104, 0, 0} {
+				writeUvarint(buf, v)
+			}
+			writeUvarint(buf, tagEOF)
+			snap, err := Parse(buf, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if snap.Stats.DeferCount != 1 || len(snap.Warnings) != 1 {
+				t.Fatalf("stats/warnings = %+v / %v", snap.Stats, snap.Warnings)
+			}
+			if len(snap.Goroutines) != 0 && len(snap.Goroutines[0].Defers) != 0 {
+				t.Fatal("mismatched defer attached")
+			}
+		})
 	}
 }
