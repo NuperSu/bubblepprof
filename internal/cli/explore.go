@@ -65,7 +65,10 @@ func runExplore(args []string, stdout, stderr io.Writer) int {
 	s, err := offline.LoadBundle(context.Background(), b, opts)
 	if err != nil {
 		_, body := memusage.ErrorResponseFor(err)
-		writeIndentedJSON(stdout, body)
+		if err := writeIndentedJSON(stdout, body); err != nil {
+			fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+			return exitFailure
+		}
 		return exitFailure
 	}
 	defer s.Close()
@@ -92,11 +95,14 @@ func runExplore(args []string, stdout, stderr io.Writer) int {
 			results = append(results, resp)
 		}
 	}
-	writeIndentedJSON(stdout, struct {
+	if err := writeIndentedJSON(stdout, struct {
 		Capture  any          `json:"capture"`
 		Metadata any          `json:"metadata"`
 		Labels   []labelGroup `json:"labels"`
 		Results  []any        `json:"results"`
-	}{s.Capture, s.Metadata(), groups, results})
+	}{s.Capture, s.Metadata(), groups, results}); err != nil {
+		fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+		return exitFailure
+	}
 	return code
 }

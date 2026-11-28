@@ -104,10 +104,16 @@ func runMemUsage(args []string, stdout, stderr io.Writer) int {
 	})
 	if err != nil {
 		_, body := memusage.ErrorResponseFor(err)
-		writeMemUsageOutput(stdout, *format, body)
+		if err := writeMemUsageOutput(stdout, *format, body); err != nil {
+			fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+			return exitFailure
+		}
 		return exitFailure
 	}
-	writeMemUsageOutput(stdout, *format, resp)
+	if err := writeMemUsageOutput(stdout, *format, resp); err != nil {
+		fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+		return exitFailure
+	}
 	return exitOK
 }
 
@@ -171,20 +177,21 @@ func (r *cancelOnClose) Close() error {
 	return err
 }
 
-func writeIndentedJSON(w io.Writer, v any) {
+func writeIndentedJSON(w io.Writer, v any) error {
 	out, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		fmt.Fprintf(w, "{\"error\": %q}\n", err.Error())
-		return
+		return err
 	}
-	fmt.Fprintf(w, "%s\n", out)
+	_, err = fmt.Fprintf(&outputWriter{Writer: w}, "%s\n", out)
+	return err
 }
 
-func writeMemUsageOutput(w io.Writer, format string, v any) {
+func writeMemUsageOutput(w io.Writer, format string, v any) error {
 	if format == "json" {
-		writeIndentedJSON(w, v)
-		return
+		return writeIndentedJSON(w, v)
 	}
+	output := &outputWriter{Writer: w}
+	w = output
 	switch value := v.(type) {
 	case *memusage.Response:
 		writeMemUsageText(w, value)
@@ -193,6 +200,7 @@ func writeMemUsageOutput(w io.Writer, format string, v any) {
 	default:
 		fmt.Fprintf(w, "error: unsupported text output type %T\n", v)
 	}
+	return output.err
 }
 
 func writeMemUsageText(w io.Writer, resp *memusage.Response) {

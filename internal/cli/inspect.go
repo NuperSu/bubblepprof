@@ -45,7 +45,10 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 			}{b.Meta, body})
 		} else {
 			fmt.Fprintf(stdout, "captured: %s; producer: %s\napplication build: %v\ncapture settings: %v\n", b.Meta.CreatedAt, b.Meta.Producer, b.Meta.ApplicationBuild, b.Meta.CaptureSettings)
-			writeMemUsageOutput(stdout, "text", body)
+			if err := writeMemUsageOutput(stdout, "text", body); err != nil {
+				fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+				return exitFailure
+			}
 		}
 		return exitFailure
 	}

@@ -125,6 +125,35 @@ func parseWithOneArg(fs *flag.FlagSet, args []string) (string, error) {
 // implementation behind cmd/bubblepprof, kept here so tests can drive
 // it in-process.
 func Main(args []string, stdout, stderr io.Writer) int {
+	output := &outputWriter{Writer: stdout}
+	code := run(args, output, stderr)
+	if code == exitOK && output.err != nil {
+		fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", output.err)
+		return exitFailure
+	}
+	return code
+}
+
+// outputWriter retains the first failure across direct writes and buffered
+// formatters, including errors produced when a tabwriter is flushed.
+type outputWriter struct {
+	io.Writer
+	err error
+}
+
+func (w *outputWriter) Write(p []byte) (int, error) {
+	if w.err != nil {
+		return 0, w.err
+	}
+	n, err := w.Writer.Write(p)
+	if err == nil && n != len(p) {
+		err = io.ErrShortWrite
+	}
+	w.err = err
+	return n, err
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return exitUsage

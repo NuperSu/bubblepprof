@@ -44,11 +44,17 @@ func runBubbles(args []string, stdout, stderr io.Writer) int {
 	})
 	if err != nil {
 		_, body := memusage.ErrorResponseFor(err)
-		writeIndentedJSON(stdout, body)
+		if err := writeIndentedJSON(stdout, body); err != nil {
+			fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+			return exitFailure
+		}
 		return exitFailure
 	}
 	if *format == "json" {
-		writeIndentedJSON(stdout, resp)
+		if err := writeIndentedJSON(stdout, resp); err != nil {
+			fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+			return exitFailure
+		}
 	} else {
 		for _, group := range resp.Bubbles {
 			fmt.Fprintf(stdout, "%s: %d goroutines\n", selectorText(group.Labels), group.GoroutineCount)

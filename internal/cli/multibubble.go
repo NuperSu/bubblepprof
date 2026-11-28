@@ -87,7 +87,10 @@ func runMultiBubble(command string, args []string, stdout, stderr io.Writer) int
 	s, err := offline.LoadBundle(context.Background(), bundle, opts)
 	if err != nil {
 		_, body := memusage.ErrorResponseFor(err)
-		writeMemUsageOutput(stdout, *format, body)
+		if err := writeMemUsageOutput(stdout, *format, body); err != nil {
+			fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+			return exitFailure
+		}
 		return exitFailure
 	}
 	defer s.Close()
@@ -104,15 +107,21 @@ func runMultiBubble(command string, args []string, stdout, stderr io.Writer) int
 	}
 	if err != nil {
 		_, body := memusage.ErrorResponseFor(err)
-		writeMemUsageOutput(stdout, *format, body)
+		if err := writeMemUsageOutput(stdout, *format, body); err != nil {
+			fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+			return exitFailure
+		}
 		return exitFailure
 	}
 	if *format == "json" {
-		writeIndentedJSON(stdout, struct {
+		if err := writeIndentedJSON(stdout, struct {
 			Capture  any                       `json:"capture"`
 			Metadata memusage.SnapshotMetadata `json:"metadata"`
 			Result   any                       `json:"result"`
-		}{s.Capture, s.Metadata(), result})
+		}{s.Capture, s.Metadata(), result}); err != nil {
+			fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+			return exitFailure
+		}
 	} else {
 		writeMultiBubbleText(stdout, result)
 		m := s.Metadata()

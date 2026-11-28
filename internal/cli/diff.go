@@ -73,7 +73,10 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 		return exitFailure
 	}
 	if *format == "json" {
-		writeIndentedJSON(stdout, r)
+		if err := writeIndentedJSON(stdout, r); err != nil {
+			fmt.Fprintf(stderr, "bubblepprof: write output: %v\n", err)
+			return exitFailure
+		}
 		return exitOK
 	}
 	for _, c := range r.Compatibility {
