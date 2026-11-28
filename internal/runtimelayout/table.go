@@ -1,6 +1,11 @@
 package runtimelayout
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
+
+const go128Development = "go1.28-devel"
 
 // TableEntry is one verified runtime layout. A match requires
 // (VersionPrefix, PtrSize, BigEndian) to agree with the input;
@@ -136,34 +141,33 @@ var verifiedTable = []TableEntry{
 		}),
 	},
 
-	// Development runtime layouts are kept after released Go families because
-	// they may change at any commit and are not part of the stable support range.
+	// Development builds use the current offsets for their family. The probe
+	// checks the running build against these offsets.
 	{
-		VersionPrefix: "go1.28-devel",
+		VersionPrefix: go128Development,
 		PtrSize:       8,
 		BigEndian:     false,
 		Layout: with64BitLittleEndianDefaults(Layout{
 			Source:        SourceTable,
-			GLabelsOffset: 0x160,
-			Description:   "verified go1.28-devel 64-bit LE (linux/amd64) runtime.g.labels offset 0x160 (verified on commit e203fe5746)",
+			GLabelsOffset: 0x140,
+			Description:   "go1.28-devel 64-bit LE runtime.g.labels offset 0x140 (verified on linux/amd64 at 3fabb12ed4)",
 		}),
 	},
 	{
-		VersionPrefix: "go1.28-devel",
+		VersionPrefix: go128Development,
 		PtrSize:       4,
 		BigEndian:     false,
 		Layout: with32BitLittleEndianDefaults(Layout{
 			Source:        SourceTable,
-			GLabelsOffset: 0xd4,
-			Description:   "verified go1.28-devel 32-bit LE (linux/386) runtime.g.labels offset 0xd4 (verified on commit e203fe5746)",
+			GLabelsOffset: 0xcc,
+			Description:   "go1.28-devel 32-bit LE runtime.g.labels offset 0xcc (verified on linux/386 at 3fabb12ed4)",
 		}),
 	},
 }
 
-// Lookup returns the verified runtime layout that matches the input, or
-// (zero, false) when no table entry applies. Lookup never guesses an
-// offset; callers that get false must surface unsupported_runtime instead
-// of trying a candidate.
+// Lookup returns the runtime layout that matches the input, or (zero, false)
+// when no table entry applies. Development families use the current verified
+// offsets for builds without a recorded revision-specific layout.
 func Lookup(input LookupInput) (Layout, bool) {
 	if input.GoVersion == "" {
 		return Layout{}, false
@@ -181,9 +185,28 @@ func Lookup(input LookupInput) (Layout, bool) {
 		layout := e.Layout
 		layout.GoVersion = input.GoVersion
 		layout.GOARCH = input.GOARCH
+		if e.VersionPrefix == go128Development {
+			applyEarlierGo128DevelopmentLayout(&layout)
+		}
 		return layout, true
 	}
 	return Layout{}, false
+}
+
+// Keep captured dumps from verified earlier development builds readable.
+func applyEarlierGo128DevelopmentLayout(layout *Layout) {
+	version, _, _ := strings.Cut(layout.GoVersion, " ")
+	switch version {
+	case "go1.28-devel_e59fbed6bc", "go1.28-devel_e203fe5746":
+		layout.GLabelsOffset = 0x160
+		if layout.PtrSize == 4 {
+			layout.GLabelsOffset = 0xd8
+			if version == "go1.28-devel_e203fe5746" {
+				layout.GLabelsOffset = 0xd4
+			}
+		}
+		layout.Description = fmt.Sprintf("%s %d-bit LE runtime.g.labels offset %#x", version, layout.PtrSize*8, layout.GLabelsOffset)
+	}
 }
 
 // UnsupportedMessage formats a stable diagnostic for callers that need to

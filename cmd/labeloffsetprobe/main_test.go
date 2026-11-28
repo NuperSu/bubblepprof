@@ -6,7 +6,7 @@ func TestTableVersionPrefix(t *testing.T) {
 	for _, tc := range []struct{ version, want string }{
 		{"go1.26.9", "go1.26."},
 		{"go1.27rc2", "go1.27"},
-		{"go1.28-devel_e203fe5746 Fri Oct 9 13:34:05 2026 -0700", "go1.28-devel_e203fe5746"},
+		{"go1.28-devel_3fabb12ed4 Fri Nov 27 10:15:44 2026 -0800", "go1.28-devel"},
 		{"go1.28-devel", "go1.28-devel"},
 	} {
 		if got := tableVersionPrefix(tc.version); got != tc.want {

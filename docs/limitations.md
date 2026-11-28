@@ -9,9 +9,12 @@ little-endian 4-byte and 8-byte pointers. The existing cross-platform CI matrix
 is confirmed passing, including Linux ARMv7 PIE tests under QEMU. See
 [supported platforms and selected Go versions](releases.md#supported-platforms)
 for runtime validation versus cross-compiled release targets. FreeBSD remains
-best effort. Experimental Go 1.28 development layouts were verified on Linux
-amd64/386 at specific revisions, including `e59fbed6bc` and `e203fe5746`; unknown
-development revisions are not assumed compatible.
+best effort. Go 1.28 development builds use the `go1.28-devel` prefix. The
+current offsets were verified on Linux amd64 and 386 at `3fabb12ed4`. The
+analyzer also recognizes the verified layouts for `e59fbed6bc` and
+`e203fe5746`. Other builds matching the prefix use the current offsets.
+Verify those builds with `go run ./cmd/labeloffsetprobe` before using the
+results, since development offsets can change between revisions.
 
 On unsupported runtime layouts the endpoint returns `422 unsupported_runtime`
 and does not proceed. New Go releases require layout verification and table

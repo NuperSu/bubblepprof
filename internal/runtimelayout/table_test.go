@@ -20,8 +20,8 @@ func TestVerifiedTableShape(t *testing.T) {
 		{"go1.25.", 4, 0xd0},
 		{"go1.24.", 8, 0x160},
 		{"go1.24.", 4, 0xd4},
-		{"go1.28-devel", 8, 0x160},
-		{"go1.28-devel", 4, 0xd4},
+		{"go1.28-devel", 8, 0x140},
+		{"go1.28-devel", 4, 0xcc},
 	}
 	if len(verifiedTable) != len(want) {
 		t.Fatalf("verifiedTable size = %d, want %d; add a regression test if expanding", len(verifiedTable), len(want))
@@ -46,6 +46,29 @@ func TestVerifiedTableShape(t *testing.T) {
 		wantLabelSize := uint64(w.ptrSize) * 4
 		if e.Layout.LabelSize != wantLabelSize {
 			t.Errorf("[%d] Layout.LabelSize = %d, want %d", i, e.Layout.LabelSize, wantLabelSize)
+		}
+	}
+}
+
+func TestLookupGo128Development(t *testing.T) {
+	for _, tc := range []struct {
+		version            string
+		offset64, offset32 uint64
+	}{
+		{"go1.28-devel", 0x140, 0xcc},
+		{"go1.28-devel_3fabb12ed4 Fri Nov 27 10:15:44 2026 -0800", 0x140, 0xcc},
+		{"go1.28-devel_123456789a", 0x140, 0xcc},
+		{"go1.28-devel_e59fbed6bc", 0x160, 0xd8},
+		{"go1.28-devel_e203fe5746 Fri Oct 9 13:34:05 2026 -0700", 0x160, 0xd4},
+	} {
+		for _, width := range []struct {
+			size   int
+			offset uint64
+		}{{8, tc.offset64}, {4, tc.offset32}} {
+			got, ok := Lookup(LookupInput{GoVersion: tc.version, PtrSize: width.size})
+			if !ok || got.GLabelsOffset != width.offset {
+				t.Errorf("Lookup(%q, ptr size %d) = (%#x, %t), want (%#x, true)", tc.version, width.size, got.GLabelsOffset, ok, width.offset)
+			}
 		}
 	}
 }

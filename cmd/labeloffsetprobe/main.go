@@ -104,7 +104,7 @@ func realMain() int {
 	candidates := heaplabels.FindOffsetCandidates(snap, mem, want, opts)
 
 	input := heaplabels.LookupInputFromSnapshot(snap)
-	_, alreadyKnown := runtimelayout.Lookup(input)
+	known, alreadyKnown := runtimelayout.Lookup(input)
 
 	fmt.Printf("go version (process):        %s\n", runtime.Version())
 	fmt.Printf("go version (dump build):     %s\n", input.GoVersion)
@@ -134,7 +134,7 @@ func realMain() int {
 	verPrefix := tableVersionPrefix(input.GoVersion)
 	defaultsHelper, widthLabel := tableDefaults(input.PtrSize)
 	descVer := verPrefix
-	if strings.HasSuffix(verPrefix, ".") {
+	if strings.HasSuffix(verPrefix, ".") || strings.HasSuffix(verPrefix, "-devel") {
 		descVer = verPrefix + "*"
 	}
 	platform := fmt.Sprintf("%s/%s", runtime.GOOS, input.GOARCH)
@@ -142,10 +142,12 @@ func realMain() int {
 		descVer, widthLabel, platform, manual.GLabelsOffset)
 
 	fmt.Println()
-	if alreadyKnown {
-		fmt.Println("// note: the verified-layout table already covers this runtime;")
-		fmt.Println("//       the entry below is informational and should match the existing one.")
-	} else {
+	switch {
+	case alreadyKnown && known.GLabelsOffset == manual.GLabelsOffset:
+		fmt.Println("// The table and probe agree for this runtime.")
+	case alreadyKnown:
+		fmt.Printf("// The table selects offset %#x; the probe found %#x.\n", known.GLabelsOffset, manual.GLabelsOffset)
+	default:
 		fmt.Println("// paste the following into internal/runtimelayout/table.go:")
 	}
 	fmt.Println()
@@ -192,11 +194,10 @@ func dynamicString(s string) string {
 //
 //   - Release builds ("go1.26.3")     → "go1.26."
 //   - Release candidates ("go1.27rc2") → "go1.27"
-//   - Devel builds  ("go1.27-devel_e62d3e6e") → "go1.27-devel_e62d3e6e"
-//   - Bare devel    ("go1.27-devel")  → "go1.27-devel"
+//   - Devel builds ("go1.28-devel_3fabb12ed4") → "go1.28-devel"
 func tableVersionPrefix(goVersion string) string {
 	if i := strings.Index(goVersion, "-devel"); i != -1 {
-		return strings.Fields(goVersion)[0]
+		return goVersion[:i+len("-devel")]
 	}
 	if i := strings.Index(goVersion, "_"); i != -1 {
 		return goVersion[:i]
