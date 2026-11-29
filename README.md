@@ -9,11 +9,10 @@ See [capture controls](docs/capture-reliability.md) and
 
 ## Project status
 
-The required features in roadmap phases 0–6 are complete, and the existing
-cross-platform CI matrix passed as of 2026-10-10, including the Linux ARM PIE
-pprof export fix. [v0.3.0](https://github.com/NuperSu/bubblepprof/releases/tag/v0.3.0)
-is the first release of the completed roadmap, with portable CLI archives and
-checksums. See [completion status and future work](docs/project-status.md).
+The [v0.4.0 tag](https://github.com/NuperSu/bubblepprof/tree/v0.4.0) adds
+reference-path pprof exports, label grouping, and lower-memory analysis of
+large captures. Roadmap phases 0–6 are complete. See
+[completion status and future work](docs/project-status.md).
 
 It works in two modes:
 
@@ -146,7 +145,8 @@ Success (`200 OK`):
 | `system_overlap_objects` | Objects shared with system/background goroutines |
 | `system_overlap_bytes` | Bytes for those system-shared objects |
 
-Diagnostic fields (`go_version`, `goarch`, `warnings`) appear on error responses only, not on successful measurements.
+Successful measurements can include `warnings` about root coverage. Error
+responses can also include `go_version` and `goarch`.
 
 Error (`422 Unprocessable Entity`):
 
@@ -173,7 +173,9 @@ The `code` field distinguishes failure modes:
 
 ## External analyser mode
 
-In-process analysis temporarily allocates roughly the workload's live heap again inside the profiled process. For large heaps or tight memory limits, use external analysis: the target serves a bundle and the CLI analyses it.
+In-process analysis builds the reference graph inside the profiled process.
+For large heaps or tight memory limits, use external analysis. The target
+serves a bundle and the CLI analyses it.
 
 ```bash
 # Fetch and analyse a bundle
@@ -266,7 +268,6 @@ dist/webhook-retries/bubblepprof export dist/webhook-retries/broken.tar \
 
 See the [incident walkthrough](examples/webhook_retries/README.md) for the
 diagnosis, grouping semantics, source fix, native rankings, and expected results.
-This requires the updated checkout; published v0.3.0 has summary export only.
 
 ## Load-test example (`profiler_load`)
 
@@ -537,5 +538,5 @@ The default export uses synthetic summary frames. Opt-in `--pprof-mode paths`
 adds representative goroutines, stack-root functions, objects, and pointer
 offsets, with one sample per reachable object and the same exact totals.
 Both views are synthetic reference representations, not allocation stacks.
-Paths mode requires building the updated source; it is not in the published
-v0.3.0 binaries. See the [GoLand fixture and validation](docs/pprof-paths-validation.md).
+Paths mode is available in v0.4.0. See the
+[GoLand fixture and validation](docs/pprof-paths-validation.md).

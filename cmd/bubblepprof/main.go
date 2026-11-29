@@ -7,13 +7,19 @@ package main
 
 import (
 	"os"
+	"runtime/debug"
 
 	"github.com/NuperSu/bubblepprof/internal/cli"
 )
 
-var version = "dev"
+// The portable release build sets version through the linker.
+var version string
 
 func main() {
-	cli.Version = version
+	if version != "" {
+		cli.Version = version
+	} else if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		cli.Version = info.Main.Version
+	}
 	os.Exit(cli.Main(os.Args[1:], os.Stdout, os.Stderr))
 }

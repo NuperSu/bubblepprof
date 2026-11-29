@@ -33,8 +33,8 @@ ordinary `runtime/pprof.Do`: `service`, `tenant`, `stage`, and `shard`.
 
 ## Generate importable profiles
 
-Run from the repository checkout containing the new paths exporter. The
-published v0.3.0 CLI does not have these options. Requires Go and curl:
+Run from the v0.4.0 checkout with Go and curl installed. The script builds
+the CLI and application from that checkout.
 
 ```sh
 bash examples/webhook_retries/capture.sh

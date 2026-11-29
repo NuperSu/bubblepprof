@@ -5,7 +5,7 @@
 Build from a tagged module with Go:
 
 ```sh
-go install github.com/NuperSu/bubblepprof/cmd/bubblepprof@v0.3.0
+go install github.com/NuperSu/bubblepprof/cmd/bubblepprof@v0.4.0
 bubblepprof version
 ```
 
@@ -13,9 +13,6 @@ The `Portable release` GitHub Actions workflow also produces CLI archives,
 documentation, the license, and `SHA256SUMS`. A manual workflow run builds
 `dev` artifacts; a `v*` tag builds versioned artifacts and prepares a **draft**
 GitHub release after tests pass. Review the draft and notes before publishing.
-[v0.3.0](https://github.com/NuperSu/bubblepprof/releases/tag/v0.3.0) is the first
-release of the completed roadmap, following v0.2.2. Its assets provide the
-platform archives and checksums. See [project status](project-status.md).
 
 Download the archive for the analysis machine, verify its checksum, and extract
 it. The CLI's architecture need not match the captured application's architecture:
@@ -31,12 +28,31 @@ On Windows, use `Get-FileHash -Algorithm SHA256` to compare the archive against
 the checksum file, then `Expand-Archive` for the zip. The extracted executable
 is `bubblepprof.exe`. No cgo runtime or external profiling server is required.
 
+## v0.4.0 changes
+
+- Export object reference paths to pprof with `--pprof-mode paths` and group
+  them by an existing label with `--by`. See the
+  [GoLand webhook retry example](../examples/webhook_retries/README.md).
+- Analyze large heap objects with bounded buffers. Use `--max-rodata-bytes`
+  to open bundles with a larger read-only segment budget. Bundle extraction,
+  label recovery, and query traversal check for cancellation.
+- Follow mixed stack and heap defer chains. Reports flag stack-object and
+  global-root coverage limits of Go heap dumps. Label recovery supports
+  the tested Go 1.28 development layout. Automatic fetches preserve earlier
+  captures, and the CLI reports output write failures.
+
+The public Go API and bundle format remain compatible. JSON consumers should
+allow `metadata.graph` to omit `GoroutineReachableObjects`,
+`GlobalReachableObjects`, `SharedByGoroutinesObjects`, and
+`UnreachableObjects`. Snapshot loading leaves those whole-process counts
+uncomputed. Query results still carry their computed measurements.
+
 ## Build local archives
 
 From the repository root, with Go, Bash, tar, zip, and sha256sum available:
 
 ```sh
-bash scripts/build-releases.sh v0.1.0
+bash scripts/build-releases.sh v0.4.0
 # Or use a development identifier without creating a release:
 bash scripts/build-releases.sh phase6-dev
 ```

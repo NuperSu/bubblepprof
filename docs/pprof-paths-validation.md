@@ -1,8 +1,7 @@
 # Reference-path pprof validation and GoLand fixture
 
-This source change adds opt-in `--pprof-mode paths` after v0.3.0. The published
-release is unchanged. Summary export remains the default, with its existing JSON
-schema and six custom pprof sample types. No graphical heap explorer is included.
+This record validates `--pprof-mode paths`, available in v0.4.0. Summary
+export is the default. Both pprof modes expose the same six sample types.
 
 ## Automated validation
 

@@ -122,10 +122,8 @@ verification after copying a small slice.
 ## Export reference paths for GoLand
 
 Use paths mode for an object-level hierarchy in imported pprof views.
-It was added after v0.3.0; the published v0.3.0 binaries
-provide summary export only. Build the updated checkout with
-`go build -o ./bubblepprof ./cmd/bubblepprof` and invoke `./bubblepprof`, or use
-the locally generated `dist/goland/bubblepprof` for the fixture below.
+Install [v0.4.0](releases.md#install) or build the checkout with
+`go build -o ./bubblepprof ./cmd/bubblepprof` and invoke `./bubblepprof`.
 
 ```sh
 bubblepprof export capture.tar --labels role=heap-scan \

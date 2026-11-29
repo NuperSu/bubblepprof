@@ -28,6 +28,10 @@ release of the completed roadmap, following v0.2.2. It provides portable archive
 and checksums for 11 targets. The release workflow tests and packages a version
 tag, then prepares a draft for review before publication. See [releases](releases.md).
 
+The [v0.4.0 tag](https://github.com/NuperSu/bubblepprof/tree/v0.4.0) includes
+reference-path pprof exports with label grouping and improvements to large
+capture analysis. See the [v0.4.0 changes](releases.md#v040-changes).
+
 ## Optional work within the roadmap
 
 These items are not required for phases 0–6 completion:
