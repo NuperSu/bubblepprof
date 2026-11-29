@@ -364,7 +364,15 @@ func (p *parser) parseObject() error {
 	if err != nil {
 		return fmt.Errorf("object addr: %w", err)
 	}
-	contents, contentFileOff, err := p.r.bytesWithFileOffset()
+	var contents []byte
+	var contentFileOff int64
+	var contentSize uint64
+	if p.contentTracker != nil {
+		contents, contentSize, contentFileOff, err = p.r.lazyBytes()
+	} else {
+		contents, contentFileOff, err = p.r.bytesWithFileOffset()
+		contentSize = uint64(len(contents))
+	}
 	if err != nil {
 		return fmt.Errorf("object contents: %w", err)
 	}
@@ -372,7 +380,7 @@ func (p *parser) parseObject() error {
 	if err != nil {
 		return fmt.Errorf("object fields: %w", err)
 	}
-	if uint64(len(contents)) > math.MaxUint64-addr {
+	if contentSize > math.MaxUint64-addr {
 		return fmt.Errorf("object address range overflows uint64")
 	}
 
@@ -389,13 +397,57 @@ func (p *parser) parseObject() error {
 	}
 	if p.haveParams {
 		var warnErr error
-		iface, eface := extractPointers(contents, fields, p.snap.Params.PtrSize, p.byteOrder, 0,
+		read := func(offset uint64) (uint64, bool, error) {
+			ptr, ok := readPointer(contents, offset, p.snap.Params.PtrSize, p.byteOrder)
+			return ptr, ok, nil
+		}
+		if p.contentTracker != nil && contentSize > uint64(len(contents)) {
+			// Cache bounded windows so adjacent pointer fields share a ReadAt call.
+			var window []byte
+			var windowOff uint64
+			read = func(offset uint64) (uint64, bool, error) {
+				if p.opts.Context != nil {
+					if err := p.opts.Context.Err(); err != nil {
+						return 0, false, err
+					}
+				}
+				width := uint64(p.snap.Params.PtrSize)
+				if offset > contentSize || width > contentSize-offset {
+					return 0, false, nil
+				}
+				if window == nil || offset < windowOff || offset-windowOff+width > uint64(len(window)) {
+					windowOff = offset
+					n := min(uint64(64<<10), contentSize-offset)
+					if cap(window) < int(n) {
+						window = make([]byte, int(n))
+					} else {
+						window = window[:int(n)]
+					}
+					count, err := p.contentTracker.src.ReadAt(window, contentFileOff+int64(offset))
+					if count == len(window) && err == io.EOF {
+						err = nil
+					}
+					if count < len(window) && (err == nil || err == io.EOF) {
+						err = io.ErrUnexpectedEOF
+					}
+					if err != nil {
+						return 0, false, err
+					}
+				}
+				ptr, ok := readPointer(window, offset-windowOff, int(width), p.byteOrder)
+				return ptr, ok, nil
+			}
+		}
+		iface, eface, readErr := extractPointersFrom(contentSize, read, fields, p.snap.Params.PtrSize, 0,
 			fmt.Sprintf("object 0x%x", addr),
 			&pointers, offsetDest, func(msg string) {
 				if warnErr == nil {
 					warnErr = p.warn("%s", msg)
 				}
 			})
+		if readErr != nil {
+			return fmt.Errorf("object pointer contents: %w", readErr)
+		}
 		if warnErr != nil {
 			return warnErr
 		}
@@ -405,7 +457,7 @@ func (p *parser) parseObject() error {
 
 	obj := heapsnapshot.Object{
 		Addr:           addr,
-		Size:           uint64(len(contents)),
+		Size:           contentSize,
 		Fields:         fields,
 		PointerAddrs:   pointers,
 		PointerOffsets: offsets,
@@ -413,8 +465,8 @@ func (p *parser) parseObject() error {
 	if p.opts.KeepObjectContents {
 		obj.Contents = contents
 	}
-	if p.contentTracker != nil && len(contents) > 0 {
-		p.contentTracker.record(addr, contentFileOff, uint64(len(contents)))
+	if p.contentTracker != nil && contentSize > 0 {
+		p.contentTracker.record(addr, contentFileOff, contentSize)
 	}
 
 	p.snap.Objects = append(p.snap.Objects, obj)

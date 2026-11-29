@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 
 	"github.com/NuperSu/bubblepprof/internal/heapsnapshot"
 )
@@ -15,10 +16,11 @@ import (
 // memory ranges are length-prefixed by uvarints, and bools are 0/1
 // uvarints. See runtime/heapdump.go for the source of truth.
 type reader struct {
-	ctx    context.Context
-	r      *bufio.Reader
-	limits Limits
-	offset int64
+	ctx     context.Context
+	r       *bufio.Reader
+	limits  Limits
+	offset  int64
+	scratch []byte
 }
 
 // Limits configures conservative safety bounds for length-prefixed fields.
@@ -116,15 +118,9 @@ func (r *reader) Bytes() ([]byte, error) {
 // prefix. ParseLazyContents uses this to seed a ContentResolver so the
 // payload bytes can be re-fetched from the underlying file on demand.
 func (r *reader) bytesWithFileOffset() ([]byte, int64, error) {
-	n, err := r.Uvarint()
+	n, err := r.memoryRangeLength()
 	if err != nil {
 		return nil, 0, err
-	}
-	if r.limits.MaxMemRangeSize != 0 && n > r.limits.MaxMemRangeSize {
-		return nil, 0, fmt.Errorf("memory range length %d exceeds limit %d", n, r.limits.MaxMemRangeSize)
-	}
-	if n > uint64(^uint(0)>>1) {
-		return nil, 0, fmt.Errorf("memory range length %d exceeds platform allocation bound", n)
 	}
 	payloadOff := r.offset
 	if n == 0 {
@@ -135,6 +131,51 @@ func (r *reader) bytesWithFileOffset() ([]byte, int64, error) {
 		return nil, 0, err
 	}
 	return buf, payloadOff, nil
+}
+
+func (r *reader) memoryRangeLength() (uint64, error) {
+	n, err := r.Uvarint()
+	if err != nil {
+		return 0, err
+	}
+	if r.limits.MaxMemRangeSize != 0 && n > r.limits.MaxMemRangeSize {
+		return 0, fmt.Errorf("memory range length %d exceeds limit %d", n, r.limits.MaxMemRangeSize)
+	}
+	if n > uint64(^uint(0)>>1) {
+		return 0, fmt.Errorf("memory range length %d exceeds platform allocation bound", n)
+	}
+	if r.offset < 0 || n > uint64(math.MaxInt64-r.offset) {
+		return 0, fmt.Errorf("memory range file offset overflows int64")
+	}
+	return n, nil
+}
+
+// lazyBytes retains small memory ranges and drains larger ones with bounded
+// storage, preserving the payload size and file offset in either case.
+func (r *reader) lazyBytes() ([]byte, uint64, int64, error) {
+	n, err := r.memoryRangeLength()
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	off := r.offset
+	if n <= 64<<10 {
+		contents, err := r.readPayload(n)
+		return contents, n, off, err
+	}
+	if r.scratch == nil {
+		r.scratch = make([]byte, 64<<10)
+	}
+	for left := n; left > 0; {
+		part := r.scratch[:min(left, uint64(len(r.scratch)))]
+		if err := r.readFull(part); err != nil {
+			if err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+			return nil, 0, 0, err
+		}
+		left -= uint64(len(part))
+	}
+	return nil, n, off, nil
 }
 
 // String reads a length-prefixed UTF-8 string.

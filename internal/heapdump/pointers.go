@@ -39,11 +39,19 @@ func extractPointers(
 	slots *[]uint64,
 	warn func(string),
 ) (ifaceDecoded, efaceDecoded int) {
+	ifaceDecoded, efaceDecoded, _ = extractPointersFrom(uint64(len(contents)), func(offset uint64) (uint64, bool, error) {
+		ptr, ok := readPointer(contents, offset, ptrSize, byteOrder)
+		return ptr, ok, nil
+	}, fields, ptrSize, containerAddr, context, targets, slots, warn)
+	return ifaceDecoded, efaceDecoded
+}
+
+func extractPointersFrom(size uint64, read func(uint64) (uint64, bool, error), fields []heapsnapshot.Field, ptrSize int, containerAddr uint64, context string, targets, slots *[]uint64, warn func(string)) (ifaceDecoded, efaceDecoded int, err error) {
 	if ptrSize != 4 && ptrSize != 8 {
 		if warn != nil {
 			warn(fmt.Sprintf("%s: unsupported ptr size %d", context, ptrSize))
 		}
-		return 0, 0
+		return 0, 0, nil
 	}
 
 	record := func(ptr, offset uint64) {
@@ -63,10 +71,13 @@ func extractPointers(
 	for _, f := range fields {
 		switch f.Kind {
 		case heapsnapshot.FieldKindPtr:
-			ptr, ok := readPointer(contents, f.Offset, ptrSize, byteOrder)
+			ptr, ok, err := read(f.Offset)
+			if err != nil {
+				return ifaceDecoded, efaceDecoded, err
+			}
 			if !ok {
 				if warn != nil {
-					warn(fmt.Sprintf("%s: pointer field offset %d out of bounds for size %d", context, f.Offset, len(contents)))
+					warn(fmt.Sprintf("%s: pointer field offset %d out of bounds for size %d", context, f.Offset, size))
 				}
 				continue
 			}
@@ -85,11 +96,14 @@ func extractPointers(
 				}
 				continue
 			}
-			dataWord, ok := readPointer(contents, f.Offset+uint64(ptrSize), ptrSize, byteOrder)
+			dataWord, ok, err := read(f.Offset + uint64(ptrSize))
+			if err != nil {
+				return ifaceDecoded, efaceDecoded, err
+			}
 			if !ok {
 				if warn != nil {
 					warn(fmt.Sprintf("%s: iface/eface data word at offset %d out of bounds for size %d",
-						context, f.Offset+uint64(ptrSize), len(contents)))
+						context, f.Offset+uint64(ptrSize), size))
 				}
 				continue
 			}
@@ -102,7 +116,7 @@ func extractPointers(
 			}
 		}
 	}
-	return ifaceDecoded, efaceDecoded
+	return ifaceDecoded, efaceDecoded, nil
 }
 
 func readPointer(contents []byte, offset uint64, ptrSize int, byteOrder binary.ByteOrder) (uint64, bool) {

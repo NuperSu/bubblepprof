@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"math"
 	"strings"
 	"testing"
 )
@@ -198,5 +199,21 @@ func TestOffsetAdvances(t *testing.T) {
 	}
 	if r.Offset() != 1 {
 		t.Fatalf("offset after one byte = %d", r.Offset())
+	}
+}
+
+func TestMemoryRangeFileOffsetOverflow(t *testing.T) {
+	for _, lazy := range []bool{false, true} {
+		r := newReader(bytes.NewReader([]byte{8}), Limits{})
+		r.offset = math.MaxInt64 - 4
+		var err error
+		if lazy {
+			_, _, _, err = r.lazyBytes()
+		} else {
+			_, _, err = r.bytesWithFileOffset()
+		}
+		if err == nil {
+			t.Fatal("accepted overflowing file offset")
+		}
 	}
 }

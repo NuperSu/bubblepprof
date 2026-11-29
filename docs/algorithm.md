@@ -30,7 +30,11 @@ If `GCBeforeHeapDump` is enabled (the default), `runtime.GC()` runs to reduce de
 
 `runtime/debug.WriteHeapDump` stops all goroutines and serializes the entire heap to a temporary file. The stop-the-world pause is proportional to live heap size.
 
-The dump is parsed with `heapdump.ParseLazyContents`: object content bytes are **not** retained in the Go heap. Instead, a `ContentResolver` records each object's byte range within the dump file; the label decoder fetches content bytes on demand via `io.ReaderAt`. This avoids doubling the process RSS during parsing.
+`heapdump.ParseLazyContents` records each object's byte range in the dump
+file. Small objects use a temporary buffer for pointer decoding. The parser
+reads large payloads in bounded chunks and uses their field lists to fetch
+pointer slots through `io.ReaderAt`. The label decoder also reads object
+bytes on demand through the content resolver.
 
 After all processing, the temporary file is deleted.
 
