@@ -99,7 +99,12 @@ func parseAndRecoverLabels(
 	// the Go heap. The decoder fetches bytes from ra on demand.
 	heapMem := heaplabels.NewMemoryFromReader(resolver)
 	labelsRegion := trace.StartRegion(ctx, "memusage/labels")
-	result, err := recoverer.Recover(snap, heapMem, extra)
+	var result heaplabels.Result
+	if contextual, ok := recoverer.(ContextLabelRecoverer); ok {
+		result, err = contextual.RecoverContext(ctx, snap, heapMem, extra)
+	} else {
+		result, err = recoverer.Recover(snap, heapMem, extra)
+	}
 	labelsRegion.End()
 	if err != nil {
 		return nil, heaplabels.Result{}, Diagnostics{}, fmt.Errorf("recover heap-native labels: %w", err)

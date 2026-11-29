@@ -56,6 +56,12 @@ type LabelRecoverer interface {
 	Recover(snap *heapsnapshot.HeapSnapshot, mem *heaplabels.Memory, extra addrspace.Reader) (heaplabels.Result, error)
 }
 
+// ContextLabelRecoverer lets a recoverer stop work during label decoding.
+// The analysis pipeline prefers this interface when it is implemented.
+type ContextLabelRecoverer interface {
+	RecoverContext(context.Context, *heapsnapshot.HeapSnapshot, *heaplabels.Memory, addrspace.Reader) (heaplabels.Result, error)
+}
+
 // DefaultLabelRecoverer recovers labels via internal/heaplabels using the
 // runtime layout chosen by internal/runtimelayout. When the runtime
 // layout is unsupported, every goroutine is reported with
@@ -65,6 +71,14 @@ type DefaultLabelRecoverer struct{}
 
 // Recover implements LabelRecoverer.
 func (r DefaultLabelRecoverer) Recover(snap *heapsnapshot.HeapSnapshot, mem *heaplabels.Memory, extra addrspace.Reader) (heaplabels.Result, error) {
+	return r.RecoverContext(context.Background(), snap, mem, extra)
+}
+
+// RecoverContext recovers labels while checking ctx between memory reads.
+func (r DefaultLabelRecoverer) RecoverContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, mem *heaplabels.Memory, extra addrspace.Reader) (heaplabels.Result, error) {
+	if err := ctx.Err(); err != nil {
+		return heaplabels.Result{}, err
+	}
 	if snap == nil {
 		return heaplabels.Result{}, fmt.Errorf("memusage: nil heap snapshot")
 	}
@@ -73,10 +87,10 @@ func (r DefaultLabelRecoverer) Recover(snap *heapsnapshot.HeapSnapshot, mem *hea
 	if !ok {
 		return heaplabels.UnsupportedResult(snap, runtimelayout.UnsupportedMessage(input)), nil
 	}
-	return heaplabels.DecodeAll(snap, layout, heaplabels.Options{
+	return heaplabels.DecodeAllContext(ctx, snap, layout, heaplabels.Options{
 		ExtraStringMemory: extra,
 		HeapMemory:        mem,
-	}), nil
+	})
 }
 
 // Computer captures, parses, and analyzes a heap dump to answer one

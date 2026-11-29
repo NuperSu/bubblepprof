@@ -1,6 +1,7 @@
 package heaplabels
 
 import (
+	"context"
 	"fmt"
 	"sort"
 
@@ -31,13 +32,23 @@ func statusOf(err error) DecodeStatus {
 // Use DecodeAllAuto for the common case where the caller wants the
 // verified-table lookup applied implicitly.
 func DecodeAll(snap *heapsnapshot.HeapSnapshot, layout runtimelayout.Layout, opts Options) Result {
+	res, _ := DecodeAllContext(context.Background(), snap, layout, opts)
+	return res
+}
+
+// DecodeAllContext decodes labels, checking cancellation between memory reads
+// and goroutines. A read already in progress completes before cancellation returns.
+func DecodeAllContext(ctx context.Context, snap *heapsnapshot.HeapSnapshot, layout runtimelayout.Layout, opts Options) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	opts = normalizeOptions(opts)
 	res := Result{
 		LabelsByGID: make(map[uint64]map[string]string),
 	}
 	if snap == nil {
 		res.Warnings = append(res.Warnings, "heaplabels: nil heap snapshot")
-		return res
+		return res, nil
 	}
 	res.Stats.GoroutinesTotal = len(snap.Goroutines)
 
@@ -45,9 +56,20 @@ func DecodeAll(snap *heapsnapshot.HeapSnapshot, layout runtimelayout.Layout, opt
 	if mem == nil {
 		mem = NewMemory(snap)
 	}
-	bodyReader := composeStringBodyReader(mem, opts.ExtraStringMemory)
+	mem = NewMemoryFromReader(contextReader{ctx: ctx, reader: mem})
+	extra := opts.ExtraStringMemory
+	if extra != nil {
+		extra = contextReader{ctx: ctx, reader: extra}
+	}
+	bodyReader := composeStringBodyReader(mem, extra)
 	for _, g := range snap.Goroutines {
+		if err := ctx.Err(); err != nil {
+			return Result{}, err
+		}
 		gr := DecodeLabelsForGoroutine(mem, bodyReader, layout, opts, g)
+		if err := ctx.Err(); err != nil {
+			return Result{}, err
+		}
 		res.Goroutines = append(res.Goroutines, gr)
 		switch gr.Status {
 		case StatusDecoded:
@@ -67,7 +89,7 @@ func DecodeAll(snap *heapsnapshot.HeapSnapshot, layout runtimelayout.Layout, opt
 			}
 		}
 	}
-	return res
+	return res, nil
 }
 
 // UnsupportedResult builds a Result that reports every goroutine as
@@ -394,4 +416,17 @@ func copyLabels(in map[string]string) map[string]string {
 		out[k] = v
 	}
 	return out
+}
+
+// contextReader prevents a decoder read or fallback after cancellation.
+type contextReader struct {
+	ctx    context.Context
+	reader addrspace.Reader
+}
+
+func (r contextReader) ReadAtAddr(addr, size uint64) ([]byte, bool) {
+	if r.ctx.Err() != nil {
+		return nil, false
+	}
+	return r.reader.ReadAtAddr(addr, size)
 }
