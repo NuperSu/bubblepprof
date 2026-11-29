@@ -19,6 +19,7 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 	gc := fs.Bool("gc", true, "run GC when fetching a capture")
 	timeout := fs.Duration("timeout", 5*time.Minute, "total fetch timeout")
 	max := fs.Uint64("max-mem-range-bytes", 0, "maximum bytes per heap memory record")
+	maxRodata := fs.Int64("max-rodata-bytes", 0, "maximum aggregate read-only segment bytes (0 uses 256 MiB)")
 	target, err := parseWithOneArg(fs, args)
 	if err == flag.ErrHelp {
 		return exitOK
@@ -27,7 +28,11 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "inspect requires a bundle file or URL; format must be text or json")
 		return exitUsage
 	}
-	b, err := loadBundle(target, *gc, *timeout)
+	if *maxRodata < 0 {
+		fmt.Fprintln(stderr, "max-rodata-bytes must be non-negative")
+		return exitUsage
+	}
+	b, err := loadBundle(context.Background(), target, *gc, *timeout, *maxRodata)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitFailure

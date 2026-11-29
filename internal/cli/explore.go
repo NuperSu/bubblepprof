@@ -22,12 +22,17 @@ func runExplore(args []string, stdout, stderr io.Writer) int {
 	queries := fs.String("queries", "", "JSON file containing an array of label query requests")
 	include := fs.Bool("include-system", false, "include system/background goroutines")
 	max := fs.Uint64("max-mem-range-bytes", 0, "maximum bytes per heap memory record")
+	maxRodata := fs.Int64("max-rodata-bytes", 0, "maximum aggregate read-only segment bytes (0 uses 256 MiB)")
 	target, err := parseWithOneArg(fs, args)
 	if err == flag.ErrHelp {
 		return exitOK
 	}
 	if err != nil || *queries == "" {
 		fmt.Fprintln(stderr, "usage: bubblepprof explore <bundle-file-or-url> -queries queries.json")
+		return exitUsage
+	}
+	if *maxRodata < 0 {
+		fmt.Fprintln(stderr, "max-rodata-bytes must be non-negative")
 		return exitUsage
 	}
 	f, err := os.Open(*queries)
@@ -56,7 +61,7 @@ func runExplore(args []string, stdout, stderr io.Writer) int {
 			return exitUsage
 		}
 	}
-	b, err := loadBundle(target, true, 5*time.Minute)
+	b, err := loadBundle(context.Background(), target, true, 5*time.Minute, *maxRodata)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitFailure

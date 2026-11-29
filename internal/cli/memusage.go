@@ -68,6 +68,7 @@ func runMemUsage(args []string, stdout, stderr io.Writer) int {
 	fs.Var(labels, "labels", "comma-separated label selector key=value[,key=value...] (repeatable)")
 	fs.Var(exactLabelFlag{labels: labels}, "label", "single label selector key=value (repeat for values containing commas)")
 	maxMemRange := fs.Uint64("max-mem-range-bytes", 0, "maximum bytes per heap memory record (0 uses 1 GiB)")
+	maxRodata := fs.Int64("max-rodata-bytes", 0, "maximum aggregate read-only segment bytes (0 uses 256 MiB)")
 	includeSystem := fs.Bool("include-system", false, "let system/background goroutines participate in label matching")
 	gc := fs.Bool("gc", true, "when fetching from a URL, run a garbage collection in the target before the heap dump")
 	timeout := fs.Duration("timeout", 5*time.Minute, "total fetch timeout when the argument is a URL")
@@ -81,6 +82,10 @@ func runMemUsage(args []string, stdout, stderr io.Writer) int {
 		fs.Usage()
 		return exitUsage
 	}
+	if *maxRodata < 0 {
+		fmt.Fprintln(stderr, "max-rodata-bytes must be non-negative")
+		return exitUsage
+	}
 	if len(labels) == 0 {
 		fmt.Fprintln(stderr, "bubblepprof memusage: -labels or -label is required")
 		fs.Usage()
@@ -91,7 +96,7 @@ func runMemUsage(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	b, err := loadBundle(target, *gc, *timeout)
+	b, err := loadBundle(context.Background(), target, *gc, *timeout, *maxRodata)
 	if err != nil {
 		fmt.Fprintf(stderr, "bubblepprof memusage: %v\n", err)
 		return exitFailure
@@ -117,12 +122,18 @@ func runMemUsage(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-func loadBundle(target string, gc bool, timeout time.Duration) (*bundle.Bundle, error) {
-	src, err := openBundleSource(target, gc, timeout)
+func loadBundle(ctx context.Context, target string, gc bool, timeout time.Duration, maxRodata int64) (*bundle.Bundle, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if maxRodata < 0 {
+		return nil, fmt.Errorf("max-rodata-bytes must be non-negative")
+	}
+	src, err := openBundleSource(ctx, target, gc, timeout)
 	if err != nil {
 		return nil, err
 	}
-	b, openErr := bundle.Open(src)
+	b, openErr := bundle.OpenContext(ctx, src, bundle.ReaderOptions{MaxRodataBytes: maxRodata})
 	closeErr := src.Close()
 	if openErr != nil {
 		return nil, openErr
@@ -150,14 +161,14 @@ func analyzeBundle(ctx context.Context, b *bundle.Bundle, req memusage.Request, 
 // argument. bundle.Open consumes the source completely before analysis
 // starts, so the target connection is not held during the slow analysis
 // phase and there is no need to write an intermediate copy of the tar.
-func openBundleSource(arg string, gc bool, timeout time.Duration) (io.ReadCloser, error) {
+func openBundleSource(parent context.Context, arg string, gc bool, timeout time.Duration) (io.ReadCloser, error) {
 	// URL schemes are case-insensitive (RFC 3986).
 	lower := strings.ToLower(arg)
 	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
 		return os.Open(arg)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	body, _, err := fetchBundle(ctx, arg, gc)
 	if err != nil {
 		cancel()

@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"time"
 
+	"github.com/NuperSu/bubblepprof/internal/bundle"
 	"github.com/NuperSu/bubblepprof/internal/memusage"
 	"github.com/NuperSu/bubblepprof/internal/offline"
 )
@@ -24,6 +25,7 @@ func runExport(args []string, stdout, stderr io.Writer) int {
 	output := fs.String("o", "-", "output path (- for stdout)")
 	include := fs.Bool("include-system", false, "include system/background goroutines in selection")
 	max := fs.Uint64("max-mem-range-bytes", 0, "maximum bytes per heap memory record")
+	maxRodata := fs.Int64("max-rodata-bytes", 0, "maximum aggregate read-only segment bytes (0 uses 256 MiB)")
 	labels := labelsFlag{}
 	fs.Var(labels, "labels", "selector key=value[,key=value...]")
 	fs.Var(exactLabelFlag{labels}, "label", "one exact key=value pair")
@@ -39,6 +41,9 @@ func runExport(args []string, stdout, stderr io.Writer) int {
 	}
 	if err == nil && *format != "pprof" && *format != "json" {
 		err = fmt.Errorf("format must be pprof or json")
+	}
+	if err == nil && *maxRodata < 0 {
+		err = fmt.Errorf("max-rodata-bytes must be non-negative")
 	}
 	if err == nil && *mode != "summary" && *mode != "paths" {
 		err = fmt.Errorf("pprof mode must be summary or paths")
@@ -63,7 +68,7 @@ func runExport(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	s, err := offline.OpenSnapshot(ctx, target, opts)
+	s, err := offline.OpenSnapshotWithOptions(ctx, target, opts, bundle.ReaderOptions{MaxRodataBytes: *maxRodata})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitFailure

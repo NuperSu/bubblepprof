@@ -19,6 +19,7 @@ func runMultiBubble(command string, args []string, stdout, stderr io.Writer) int
 	fs.SetOutput(stderr)
 	include := fs.Bool("include-system", false, "let system/background goroutines participate in selections")
 	max := fs.Uint64("max-mem-range-bytes", 0, "maximum bytes per heap memory record")
+	maxRodata := fs.Int64("max-rodata-bytes", 0, "maximum aggregate read-only segment bytes (0 uses 256 MiB)")
 	gc := fs.Bool("gc", true, "run GC before fetching a capture")
 	timeout := fs.Duration("timeout", 5*time.Minute, "total fetch timeout")
 	format := fs.String("format", "text", "output format: text or json")
@@ -53,6 +54,8 @@ func runMultiBubble(command string, args []string, stdout, stderr io.Writer) int
 	}
 	opts := memusage.Options{IncludeSystemGoroutines: *include, MaxMemRangeBytes: *max}
 	switch {
+	case *maxRodata < 0:
+		err = fmt.Errorf("max-rodata-bytes must be non-negative")
 	case *format != "text" && *format != "json":
 		err = fmt.Errorf("format must be text or json")
 	case limit < 0:
@@ -78,7 +81,7 @@ func runMultiBubble(command string, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintln(stderr, err)
 		return exitUsage
 	}
-	bundle, err := loadBundle(target, *gc, *timeout)
+	bundle, err := loadBundle(context.Background(), target, *gc, *timeout, *maxRodata)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitFailure

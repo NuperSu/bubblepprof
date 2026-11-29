@@ -63,9 +63,10 @@ The CLI rejects it. Neither a cooldown nor a limit guarantees a maximum pause.
 All goroutines stop during the runtime dump. Pause duration depends on heap
 contents, size, output performance, and GC settings. Parsing and graph traversal
 remain outside the target in external mode. Cancellation is checked between
-capture stages and during heap parsing, graph construction, and query
-traversal and totals. `WriteHeapDump`, blocked readers, and sorts already in
-progress can only be checked for cancellation when they return.
+capture stages and during bundle reads, heap parsing, label recovery,
+graph construction, and query traversal and totals. Canceled extraction
+removes its temporary heap file. `WriteHeapDump`, blocked readers, and sorts
+already in progress can only be checked for cancellation when they return.
 
 ## Validated downloads
 
@@ -95,3 +96,9 @@ checks address arithmetic. Malformed headers cannot grow without a bound.
 Graph construction checks byte-total overflow and supports cancellation without
 returning a partially built session. Inspect warnings and unresolved references
 before interpreting results as complete reference evidence.
+
+Commands that load a bundle accept `--max-rodata-bytes` for the aggregate
+memory budget for captured read-only segments. Zero uses the default
+256 MiB. For a capture produced with a larger `BundleOptions.MaxRodataBytes`
+setting, pass a budget large enough to load its segments. For example,
+`bubblepprof inspect capture.tar --max-rodata-bytes 335544320` allows 320 MiB.

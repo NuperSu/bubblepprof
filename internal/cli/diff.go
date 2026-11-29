@@ -7,6 +7,7 @@ import (
 	"io"
 	"text/tabwriter"
 
+	"github.com/NuperSu/bubblepprof/internal/bundle"
 	"github.com/NuperSu/bubblepprof/internal/memusage"
 	"github.com/NuperSu/bubblepprof/internal/offline"
 )
@@ -18,6 +19,7 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	format := fs.String("format", "text", "text or json")
 	include := fs.Bool("include-system", false, "include system/background goroutines in selections")
 	max := fs.Uint64("max-mem-range-bytes", 0, "maximum bytes per heap memory record")
+	maxRodata := fs.Int64("max-rodata-bytes", 0, "maximum aggregate read-only segment bytes (0 uses 256 MiB)")
 	labels, a, b := labelsFlag{}, labelsFlag{}, labelsFlag{}
 	fs.Var(labels, "labels", "selector key=value[,key=value...]")
 	fs.Var(exactLabelFlag{labels}, "label", "one exact selector key=value")
@@ -49,19 +51,24 @@ func runDiff(args []string, stdout, stderr io.Writer) int {
 	if len(a) > 0 || len(b) > 0 {
 		modes++
 	}
+	if *maxRodata < 0 {
+		fmt.Fprintln(stderr, "max-rodata-bytes must be non-negative")
+		return exitUsage
+	}
 	if len(paths) != 2 || modes != 1 || (len(a) > 0) != (len(b) > 0) || (*format != "text" && *format != "json") {
 		fmt.Fprintln(stderr, "diff requires before.tar after.tar and exactly one of --by, --labels, or --a and --b; format must be text or json")
 		return exitUsage
 	}
 	opts := memusage.Options{IncludeSystemGoroutines: *include, MaxMemRangeBytes: *max}
 	ctx := context.Background()
-	before, err := offline.OpenSnapshot(ctx, paths[0], opts)
+	readerOptions := bundle.ReaderOptions{MaxRodataBytes: *maxRodata}
+	before, err := offline.OpenSnapshotWithOptions(ctx, paths[0], opts, readerOptions)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitFailure
 	}
 	defer before.Close()
-	after, err := offline.OpenSnapshot(ctx, paths[1], opts)
+	after, err := offline.OpenSnapshotWithOptions(ctx, paths[1], opts, readerOptions)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitFailure

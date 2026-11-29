@@ -18,6 +18,7 @@ func runBubbles(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	format := fs.String("format", "json", "json or text")
 	maxMemRange := fs.Uint64("max-mem-range-bytes", 0, "maximum bytes per heap memory record (0 uses 1 GiB)")
+	maxRodata := fs.Int64("max-rodata-bytes", 0, "maximum aggregate read-only segment bytes (0 uses 256 MiB)")
 	includeSystem := fs.Bool("include-system", false, "include system/background goroutines")
 	gc := fs.Bool("gc", true, "when fetching from a URL, run a garbage collection in the target before the heap dump")
 	timeout := fs.Duration("timeout", 5*time.Minute, "total fetch timeout when the argument is a URL")
@@ -30,8 +31,12 @@ func runBubbles(args []string, stdout, stderr io.Writer) int {
 		fs.Usage()
 		return exitUsage
 	}
+	if *maxRodata < 0 {
+		fmt.Fprintln(stderr, "max-rodata-bytes must be non-negative")
+		return exitUsage
+	}
 
-	b, err := loadBundle(target, *gc, *timeout)
+	b, err := loadBundle(context.Background(), target, *gc, *timeout, *maxRodata)
 	if err != nil {
 		fmt.Fprintf(stderr, "bubblepprof bubbles: %v\n", err)
 		return exitFailure

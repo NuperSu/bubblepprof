@@ -41,7 +41,7 @@ func (w *delayedOutputFailure) Write(p []byte) (int, error) {
 	return n, w.err
 }
 
-func TestMainOutputFailures(t *testing.T) {
+func emptyHeapDumpFixture() []byte {
 	dump := []byte("go1.7 heap dump\n")
 	for _, v := range []uint64{6, 0, 8, 0, 0} {
 		dump = binary.AppendUvarint(dump, v)
@@ -50,7 +50,11 @@ func TestMainOutputFailures(t *testing.T) {
 		dump = binary.AppendUvarint(dump, uint64(len(s)))
 		dump = append(dump, s...)
 	}
-	dump = append(dump, 1, 0) // CPU count, EOF record.
+	return append(dump, 1, 0) // CPU count, EOF record.
+}
+
+func TestMainOutputFailures(t *testing.T) {
+	dump := emptyHeapDumpFixture()
 	var capture bytes.Buffer
 	if err := bundle.Write(&capture, bundle.WriteInput{HeapDump: bytes.NewReader(dump), HeapDumpSize: int64(len(dump))}); err != nil {
 		t.Fatal(err)

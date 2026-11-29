@@ -3,10 +3,11 @@ package offline
 
 import (
 	"context"
+	"os"
+
 	"github.com/NuperSu/bubblepprof/internal/addrspace"
 	"github.com/NuperSu/bubblepprof/internal/bundle"
 	"github.com/NuperSu/bubblepprof/internal/memusage"
-	"os"
 )
 
 type Snapshot struct {
@@ -15,12 +16,20 @@ type Snapshot struct {
 }
 
 func OpenSnapshot(ctx context.Context, path string, opts memusage.Options) (*Snapshot, error) {
+	return OpenSnapshotWithOptions(ctx, path, opts, bundle.ReaderOptions{})
+}
+
+// OpenSnapshotWithOptions uses readerOpts while extracting the capture bundle.
+func OpenSnapshotWithOptions(ctx context.Context, path string, opts memusage.Options, readerOpts bundle.ReaderOptions) (*Snapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	b, err := bundle.Open(f)
+	b, err := bundle.OpenContext(ctx, f, readerOpts)
 	if err != nil {
 		return nil, err
 	}
@@ -29,6 +38,9 @@ func OpenSnapshot(ctx context.Context, path string, opts memusage.Options) (*Sna
 }
 
 func LoadBundle(ctx context.Context, b *bundle.Bundle, opts memusage.Options) (*Snapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	f, err := os.Open(b.HeapDumpPath)
 	if err != nil {
 		return nil, err
