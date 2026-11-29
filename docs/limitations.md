@@ -66,6 +66,13 @@ Objects reachable from both a matched goroutine and from global roots (data segm
 
 Subtracting global or system overlap does not establish exclusive reachability: other ordinary goroutines may also reach the objects. Exclusive reachability requires comparing against all other modeled roots. Go does not provide object ownership.
 
+Go heap dumps include the main executable's data and BSS roots and record
+finalizers. They omit globals in dynamically loaded Go plugins and the roots
+held by registered `runtime.AddCleanup` callbacks. Those omissions can lower
+reported global overlap and increase reported exclusive reachability. Query
+responses, snapshot metadata, and pprof comments state this coverage limit
+for all captures.
+
 ## Stop-the-world cost
 
 `runtime/debug.WriteHeapDump` stops all goroutines for the duration of the heap dump. On large heaps this pause can be seconds. Both `/debug/memusage` and `/debug/memusage/bundle` trigger it, so neither endpoint is suitable for frequent polling in production. Use them for on-demand diagnostics, not continuous monitoring. The external analyser moves the parsing and graph-build cost off the target; the stop-the-world pause remains.

@@ -428,8 +428,11 @@ func computeFromAnalysis(ctx context.Context, req Request, analysis *snapshotgra
 		SystemOverlapObjects: systemCount,
 		SystemOverlapBytes:   systemBytes,
 	}
+	if diag.GoVersion != "" {
+		resp.Warnings = append(resp.Warnings, GlobalRootCoverageWarning)
+	}
 	if matchedStackTargets > 0 || len(union) > 0 && !opts.IncludeSystemGoroutines && systemStackTargets > 0 {
-		resp.Warnings = []string{snapshotgraph.StackObjectCoverageWarning}
+		resp.Warnings = append(resp.Warnings, snapshotgraph.StackObjectCoverageWarning)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

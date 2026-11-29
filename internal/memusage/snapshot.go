@@ -74,6 +74,8 @@ func loadSnapshot(ctx context.Context, r io.Reader, ra io.ReaderAt, recoverer La
 	if len(s.metadata.Warnings) > 0 {
 		s.metadata.Validation = "diagnostics_present"
 	}
+	// Root coverage describes the dump format and applies independently of validation.
+	s.metadata.Warnings = append(s.metadata.Warnings, GlobalRootCoverageWarning)
 	return s, nil
 }
 

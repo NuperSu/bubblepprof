@@ -46,6 +46,9 @@ func TestStackObjectCoverageWarning(t *testing.T) {
 	if result.MatchedGoroutines == 0 || !slices.Contains(result.Warnings, snapshotgraph.StackObjectCoverageWarning) {
 		t.Fatalf("expected a matching worker and stack object warning, got %+v", result)
 	}
+	if !slices.Contains(result.Warnings, memusage.GlobalRootCoverageWarning) {
+		t.Fatalf("expected global root coverage warning, got %v", result.Warnings)
+	}
 
 	ctx := context.Background()
 	snapshot, err := offline.LoadBundle(ctx, captureBundle(t), memusage.Options{})
@@ -57,6 +60,9 @@ func TestStackObjectCoverageWarning(t *testing.T) {
 	if metadata.Graph.StackFramePointerTargets == 0 || !slices.Contains(metadata.Warnings, snapshotgraph.StackObjectCoverageWarning) {
 		t.Fatalf("expected stack object warning in bundle metadata, got %v", metadata.Warnings)
 	}
+	if !slices.Contains(metadata.Warnings, memusage.GlobalRootCoverageWarning) {
+		t.Fatalf("expected global root coverage warning in bundle metadata, got %v", metadata.Warnings)
+	}
 	for _, mode := range []string{"summary", "paths"} {
 		profile, err := snapshot.ExportPprof(ctx, req, memusage.PprofOptions{Mode: mode})
 		if err != nil {
@@ -64,6 +70,9 @@ func TestStackObjectCoverageWarning(t *testing.T) {
 		}
 		if !slices.Contains(profile.Comments, snapshotgraph.StackObjectCoverageWarning) {
 			t.Errorf("expected stack object warning in %s profile, got %v", mode, profile.Comments)
+		}
+		if !slices.Contains(profile.Comments, memusage.GlobalRootCoverageWarning) {
+			t.Errorf("expected global root coverage warning in %s profile, got %v", mode, profile.Comments)
 		}
 	}
 }

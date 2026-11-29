@@ -35,7 +35,7 @@ func (s *Snapshot) Export(ctx context.Context, req Request) (*ExportReport, erro
 // synthetic frames. Each object contributes to exactly one partition sample.
 // No reference path is presented as an allocation stack.
 func (r *ExportReport) Pprof() (*profile.Profile, error) {
-	p := newPprof(r.Semantics, r.Metadata.Graph.StackFramePointerTargets > 0)
+	p := newPprof(r.Semantics, r.Metadata)
 	// pprof values and aggregations are signed int64. Fail explicitly rather than wrap.
 	for _, k := range []string{"reachable", "exclusive", "shared"} {
 		if r.Summary.Metrics[k].Bytes > math.MaxInt64 {
@@ -67,9 +67,12 @@ func (r *ExportReport) Pprof() (*profile.Profile, error) {
 	return p, p.CheckValid()
 }
 
-func newPprof(semantics string, hasStackTargets bool) *profile.Profile {
+func newPprof(semantics string, meta SnapshotMetadata) *profile.Profile {
 	comments := []string{semantics}
-	if hasStackTargets {
+	if meta.GoVersion != "" {
+		comments = append(comments, GlobalRootCoverageWarning)
+	}
+	if meta.Graph.StackFramePointerTargets > 0 {
 		comments = append(comments, snapshotgraph.StackObjectCoverageWarning)
 	}
 	return &profile.Profile{SampleType: []*profile.ValueType{{Type: "reachable_objects", Unit: "count"}, {Type: "reachable_space", Unit: "bytes"}, {Type: "exclusive_objects", Unit: "count"}, {Type: "exclusive_space", Unit: "bytes"}, {Type: "shared_objects", Unit: "count"}, {Type: "shared_space", Unit: "bytes"}}, DefaultSampleType: "reachable_space", PeriodType: &profile.ValueType{Type: "space", Unit: "bytes"}, Period: 1, Comments: comments}

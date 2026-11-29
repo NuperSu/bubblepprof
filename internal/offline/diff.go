@@ -120,6 +120,7 @@ func Diff(ctx context.Context, before, after *Snapshot, opts DiffOptions) (*Diff
 		return nil, fmt.Errorf("choose exactly one of by, labels, or A and B selectors")
 	}
 	r := &DiffResult{SchemaVersion: 1, Selection: opts, BeforeMetadata: before.Metadata(), AfterMetadata: after.Metadata(), Groups: []SummaryChange{}, Notes: []string{"Objects are not matched across snapshots; deltas compare aggregate evidence.", "Growth does not prove a leak. Disappearing roots do not prove objects were reclaimed.", "Group metrics and overlap categories are not additive."}}
+	r.Notes = append(r.Notes, memusage.GlobalRootCoverageWarning)
 	check := func(field string, a, b any, known bool) {
 		status := "equal"
 		if !known {

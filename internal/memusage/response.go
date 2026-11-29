@@ -1,5 +1,8 @@
 package memusage
 
+// GlobalRootCoverageWarning describes global roots absent from Go heap dumps.
+const GlobalRootCoverageWarning = "Go heap dumps omit plugin globals and registered runtime.AddCleanup roots. Global overlap can be understated and exclusive reachability overstated."
+
 // Response is the success body for /debug/memusage.
 type Response struct {
 	Labels map[string]string `json:"labels"`
